@@ -666,63 +666,58 @@ class FreeplayState extends MusicBeatState
         } else if (accepted && !player.playingMusic)
         {
           persistentUpdate = false;
+
           var songLowercase:String = Paths.formatToSongPath(songs[curSelected].songName);
           var poop:String = Highscore.formatSong(songLowercase, curDifficulty);
-
-          trace(poop);
+          var songDifficulty:String = CoolUtil.difficulties[curDifficulty].toLowerCase();
+          var jsonPath:String = songLowercase + '/' + poop;
 
           CoolUtil.currentDifficulty = CoolUtil.difficultyString();
 
-          if (sys.FileSystem.exists(Paths.modsJson(songLowercase + '/' + poop))
-            || sys.FileSystem.exists(Paths.json(songLowercase + '/' + poop))
-            || OpenFlAssets.exists(Paths.modsJson(songLowercase + '/' + poop))
-            || OpenFlAssets.exists(Paths.json(songLowercase + '/' + poop)))
+          var jsonExists =
+            sys.FileSystem.exists(Paths.modsJson(jsonPath))
+            || sys.FileSystem.exists(Paths.json(jsonPath));
+
+          var instExists = sys.FileSystem.exists(Paths.inst(songLowercase, songDifficulty, true));
+
+          switch ([jsonExists, instExists])
           {
-            PlayState.SONG = Song.loadFromJson(poop, songLowercase);
-            PlayState.storyDifficulty = curDifficulty;
+            case [true, true]: // Both exist
+              PlayState.SONG = Song.loadFromJson(poop, songLowercase);
+              PlayState.storyDifficulty = curDifficulty;
+              PlayState.isStoryMode = PlayState.wasOriginallyFreeplay = ClientPrefs.alwaysTriggerCutscene;
 
-            PlayState.isStoryMode = PlayState.wasOriginallyFreeplay = ClientPrefs.alwaysTriggerCutscene;
+              trace('CURRENT WEEK: ' + WeekData.getWeekFileName());
 
-            trace('CURRENT WEEK: ' + WeekData.getWeekFileName());
-            if (colorTween != null)
-            {
-              colorTween.cancel();
-            }
+              colorTween?.cancel();
 
-            curPlaying = false;
+              curPlaying = false;
+              
+              LoadingState.loadAndSwitchState(FlxG.keys.pressed.SHIFT ? ChartingState.new : PlayState.new);
 
-            if (FlxG.keys.pressed.SHIFT)
-            {
-              LoadingState.loadAndSwitchState(ChartingState.new);
-            } else
-            {
-              LoadingState.loadAndSwitchState(PlayState.new);
-            }
+              FlxG.sound.music.volume = 0;
+              FlxG.mouse.visible = false;
+              destroyFreeplayVocals();
 
-            FlxG.sound.music.volume = 0;
-            FlxG.mouse.visible = false;
+            case [false, true]: // Inst exists, JSON doesn't
+              CoolUtil.coolError(
+                "You're missing " + poop + ".json!\n"
+                + "Maybe you misspelled the folder by accident.\nTry making them match.",
+                "JS Engine Anti-Crash Tool"
+              );
 
-            destroyFreeplayVocals();
-          } else
-          {
-            if (sys.FileSystem.exists(Paths.inst(songLowercase, CoolUtil.difficulties[curDifficulty].toLowerCase()))
-              && !sys.FileSystem.exists(Paths.json(poop + '/' + poop)))
-            { // the json doesn't exist, but the song files do, or you put a typo in the name
-              CoolUtil.coolError("The JSON's name does not match with  " + poop + "!\nTry making them match.", "JS Engine Anti-Crash Tool");
-            } else if (sys.FileSystem.exists(Paths.json(poop + '/' + poop))
-              && !sys.FileSystem.exists(Paths.inst(songLowercase, CoolUtil.difficulties[curDifficulty].toLowerCase())))
-            { // the json exists, but the song files don't
-              CoolUtil.coolError("Your song seems to not have an Inst.ogg, check the folder name in 'songs'!", "JS Engine Anti-Crash Tool");
-            } else if (!sys.FileSystem.exists(Paths.json(poop + '/' + poop))
-              && !sys.FileSystem.exists(Paths.inst(songLowercase, CoolUtil.difficulties[curDifficulty].toLowerCase())))
-            { // neither the json nor the song files actually exist
-              CoolUtil.coolError("It appears that "
-                + poop
-                + " doesn't actually have a JSON, nor does it actually have voices/instrumental files!\nMaybe try fixing its name in weeks/"
-                + WeekData.getWeekFileName()
-                + "?",
-                "JS Engine Anti-Crash Tool");
-            }
+            case [true, false]: // JSON exists, Inst doesn't
+              CoolUtil.coolError(
+                "Your song doesn't have an Inst.ogg, check the folder name in 'songs'!",
+                "JS Engine Anti-Crash Tool"
+              );
+
+            case [false, false]: // Neither exists
+              CoolUtil.coolError(
+                "You're missing the JSON and Inst files for " + poop + "!\n"
+                + "Maybe try fixing its name in weeks/" + WeekData.getWeekFileName() + "?",
+                "JS Engine Anti-Crash Tool"
+              );
           }
         } else if (controls.RESET && !player.playingMusic)
         {

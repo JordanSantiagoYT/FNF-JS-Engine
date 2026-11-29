@@ -430,24 +430,33 @@ class Paths
     return voices;
   }
 
-  // Loads the instrumental. Crucial for generateSong
-  static public function inst(song:String, ?difficulty:String = ''):Any
+  // Loads the instrumental (or provides the path for it if getPath is true). Crucial for generateSong and checking if a song exists.
+  static public function inst(song:String, ?difficulty:String = '', ?getPath:Bool = false):Any
   {
-    var formattedDifficulty:String = formatToSongPath(difficulty);
-    if (difficulty.contains(' ')) difficulty = formattedDifficulty;
-    if (difficulty != null)
-    {
-      var songKey:String = '${formatToSongPath(song)}/Inst-$difficulty';
-      if (FileSystem.exists(Paths.modFolders('songs/' + songKey + '.$SOUND_EXT'))
-        || FileSystem.exists('assets/songs/' + songKey + '.$SOUND_EXT'))
+      var formattedDifficulty:String = formatToSongPath(difficulty);
+      if (difficulty.contains(' ')) difficulty = formattedDifficulty;
+
+      if (difficulty != null)
       {
-        var inst = returnSound('songs', songKey);
-        return inst;
+          var songKey:String = '${formatToSongPath(song)}/Inst-$difficulty';
+
+          var modPath = Paths.modFolders('songs/' + songKey + '.$SOUND_EXT');
+          var assetPath = 'assets/songs/' + songKey + '.$SOUND_EXT';
+
+          if (FileSystem.exists(modPath) || FileSystem.exists(assetPath))
+          {
+              if (getPath) return FileSystem.exists(modPath) ? modPath : assetPath;
+              return returnSound('songs', songKey);
+          }
       }
-    }
-    var songKey:String = '${formatToSongPath(song)}/Inst';
-    var inst = returnSound('songs', songKey);
-    return inst;
+
+      var songKey:String = '${formatToSongPath(song)}/Inst';
+      var modPath = Paths.modFolders('songs/' + songKey + '.$SOUND_EXT');
+      var assetPath = 'assets/songs/' + songKey + '.$SOUND_EXT';
+
+      if (getPath) return FileSystem.exists(modPath) ? modPath : assetPath;
+
+      return returnSound('songs', songKey);
   }
 
   static public function playMenuMusic(force:Bool = false, volume:Float = 1):Void
