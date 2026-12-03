@@ -2481,8 +2481,8 @@ class PlayState extends MusicBeatState
 					if (swagNote.sustainLength < 1) continue;
 
 					final roundSus:Int = Math.round(swagNote.sustainLength / stepCrochet);
-					if (roundSus > 1) {
-						for (susNote in 0...roundSus) {
+					if (roundSus > 0) {
+						for (susNote in 0...roundSus + 1) {
 							final sustainNote:PreloadedChartNote = {
 								strumTime: daStrumTime + (stepCrochet * susNote),
 								noteData: daNoteData,
@@ -2494,7 +2494,7 @@ class PlayState extends MusicBeatState
 								gfNote: songNotes[3] == 'GF Sing' || (section.gfSection && songNotes[1] < 4),
 								noAnimation: songNotes[3] == 'No Animation',
 								isSustainNote: true,
-								isSustainEnd: susNote == roundSus - 1,
+								isSustainEnd: susNote == roundSus,
 								sustainStepCrochet: stepCrochet,
 								parentST: swagNote.strumTime,
 								parentSL: swagNote.sustainLength,
