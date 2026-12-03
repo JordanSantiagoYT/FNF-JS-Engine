@@ -1171,19 +1171,17 @@ class PlayState extends MusicBeatState
 		MusicBeatState.windowNameSuffix = " - " + SONG.song + " " + (isStoryMode && !wasOriginallyFreeplay ? "(Story Mode)" : "(Freeplay)");
 
 		#if LUA_ALLOWED
-		for (notetype in noteTypeMap.keys())
+		for (notetype in noteTypes)
 		{
 			startLuasOnFolder('custom_notetypes/' + notetype + '.lua');
 		}
-		for (event in eventPushedMap.keys())
+		for (event in eventsPushed)
 		{
 			startLuasOnFolder('custom_events/' + event + '.lua');
 		}
 		#end
-		noteTypeMap.clear();
-		noteTypeMap = null;
-		eventPushedMap.clear();
-		eventPushedMap = null;
+		noteTypes = null;
+		eventsPushed = null;
 
 		if(eventNotes.length > 1)
 		{
@@ -2228,8 +2226,8 @@ class PlayState extends MusicBeatState
 	var stair:Int = 0;
 	var firstNoteData:Int = 0;
 	var assignedFirstData:Bool = false;
-	private var noteTypeMap:Map<String, Bool> = new Map<String, Bool>();
-	private var eventPushedMap:Map<String, Bool> = new Map<String, Bool>();
+	private var noteTypes:Array<String> = [];
+	private var eventsPushed:Array<String> = [];
 	private function generateSong(?startingPoint:Float = 0):Void
 	{
 		var offsetStart = (startingPoint > 0 ? 500 : 0);
@@ -2447,8 +2445,8 @@ class PlayState extends MusicBeatState
 
 					if(Std.isOfType(songNotes[3], Bool)) swagNote.animSuffix = (songNotes[3] || section.altAnim ? '-alt' : ''); //Compatibility with charts made by SNIFF
 
-					if (!noteTypeMap.exists(swagNote.noteType)) {
-						noteTypeMap.set(swagNote.noteType, true);
+					if (!noteTypes.contains(swagNote.noteType)) {
+						noteTypes.push(swagNote.noteType);
 					}
 
 					unspawnNotes.push(swagNote);
@@ -2484,7 +2482,7 @@ class PlayState extends MusicBeatState
 
 					final roundSus:Int = Math.round(swagNote.sustainLength / stepCrochet);
 					if (roundSus > 0) {
-						for (susNote in 0...roundSus + 1) {
+						for (susNote in 0...roundSus) {
 							final sustainNote:PreloadedChartNote = {
 								strumTime: daStrumTime + (stepCrochet * susNote),
 								noteData: daNoteData,
@@ -2496,7 +2494,8 @@ class PlayState extends MusicBeatState
 								gfNote: songNotes[3] == 'GF Sing' || (section.gfSection && songNotes[1] < 4),
 								noAnimation: songNotes[3] == 'No Animation',
 								isSustainNote: true,
-								isSustainEnd: susNote == roundSus,
+								isSustainEnd: susNote == roundSus - 1,
+								sustainStepCrochet: stepCrochet,
 								parentST: swagNote.strumTime,
 								parentSL: swagNote.sustainLength,
 								hitHealth: 0.023,
@@ -2590,13 +2589,13 @@ class PlayState extends MusicBeatState
 				multiChangeEvents[1].push(noteMultiplier);
 		}
 		eventPushedUnique(event);
-		if(eventPushedMap.exists(event.event)) {
+		if(eventsPushed.contains(event.event)) {
 			return;
 		}
 
 		stagesFunc(function(stage:BaseStage) stage.eventPushed(event));
-		if(!eventPushedMap.exists(event.event)) {
-			eventPushedMap.set(event.event, true);
+		if(!eventsPushed.contains(event.event)) {
+			eventsPushed.push(event.event);
 		}
 	}
 

@@ -27,6 +27,7 @@ typedef EventNote = {
 	public var isSustainNote:Bool = false;
 	public var isSustainEnd:Bool = false;
 	public var sustainLength:Float = 0;
+	@:optional public var sustainStepCrochet:Float = 0;
 	public var parentST:Float = 0;
 	public var parentSL:Float = 0;
 	public var hitHealth:Float = 0;
@@ -95,6 +96,7 @@ class Note extends FlxSprite
 	public var noteDensity:Float = 1;
 
 	public var sustainLength:Float = 0;
+	public var sustainStepCrochet:Float = 0;
 	public var isSustainNote:Bool = false;
 	public var isSustainEnd:Bool = false;
 	public var noteType(default, set):String = null;
@@ -453,7 +455,8 @@ class Note extends FlxSprite
 		if (isSustainNote)
 		{
 			flipY = strum.downScroll;
-			scale.set(0.7, animation != null && animation.curAnim != null && animation.curAnim.name.endsWith('end') ? 1 : Conductor.stepCrochet * 0.0105 * (songSpeed * multSpeed) * sustainScale);
+			final stepLen:Float = (isSustainNote && sustainStepCrochet > 0) ? sustainStepCrochet : Conductor.stepCrochet;
+			scale.set(0.7, animation != null && animation.curAnim != null && animation.curAnim.name.endsWith('end') ? 1 : stepLen * 0.0105 * (songSpeed * multSpeed) * sustainScale);
 
 			if (PlayState.isPixelStage)
 			{
@@ -635,6 +638,7 @@ class Note extends FlxSprite
 		if (isSustainNote) {
 			parentST = chartNoteData.parentST;
 			parentSL = chartNoteData.parentSL;
+			sustainStepCrochet = chartNoteData.sustainStepCrochet ?? 0;
 		}
 
 		hitHealth = chartNoteData.hitHealth;
