@@ -2481,7 +2481,7 @@ class PlayState extends MusicBeatState
 					if (swagNote.sustainLength < 1) continue;
 
 					final roundSus:Int = Math.round(swagNote.sustainLength / stepCrochet);
-					if (roundSus > 0) {
+					if (roundSus > 1) {
 						for (susNote in 0...roundSus) {
 							final sustainNote:PreloadedChartNote = {
 								strumTime: daStrumTime + (stepCrochet * susNote),
