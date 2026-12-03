@@ -3010,7 +3010,7 @@ class ChartingState extends MusicBeatState
 
       if (FlxG.keys.justPressed.UP || FlxG.keys.justPressed.DOWN) scrollQuantized(FlxG.keys.justPressed.UP, vortex);
 
-      var style = FlxG.keys.pressed.SHIFT ? currentType : 3;
+      var style = !FlxG.keys.pressed.SHIFT ? currentType : 3;
       var conductorTime = Conductor.songPosition; // + sectionStartTime();Conductor.songPosition / Conductor.stepCrochet;
 
       // AWW YOU MADE IT SEXY <3333 THX SHADMAR
@@ -4144,8 +4144,10 @@ class ChartingState extends MusicBeatState
           selected.note.color = 0xFFFFFFFE; //it cant be fully white, otherwise it doesnt update. sorry chat
   }
 
-  function deleteNote(note:Note, ?usingVortex:Bool = false):Void
+  function deleteNote(note:Note):Bool
   {
+    var deleted:Bool = false;
+
     var noteDataToCheck:Int = note.noteData;
     if (noteDataToCheck > -1 && note.mustPress != _song.notes[curSec].mustHitSection) noteDataToCheck += 4;
 
@@ -4156,8 +4158,9 @@ class ChartingState extends MusicBeatState
         if (i[0] == note.strumTime && i[1] == noteDataToCheck)
         {
           if (i == curSelectedNote) curSelectedNote = null;
-          // FlxG.log.add('FOUND EVIL NOTE');
+
           _song.notes[curSec].sectionNotes.remove(i);
+          deleted = true;
           break;
         }
       }
@@ -4169,15 +4172,18 @@ class ChartingState extends MusicBeatState
         {
           if (i == curSelectedNote)
           {
-            curSelectedNote = null;
-            changeEventSelected();
+              curSelectedNote = null;
+              changeEventSelected();
           }
-          // FlxG.log.add('FOUND EVIL EVENT');
+
           _song.events.remove(i);
+          deleted = true;
           break;
         }
       }
     }
+    if (!deleted) return false;
+
     curRenderedNoteType.forEach(txt -> {
       if (txt.sprTracker == note)
       {
@@ -4203,6 +4209,7 @@ class ChartingState extends MusicBeatState
     note.destroy();
 
     unsavedChanges = true;
+    return true;
   }
 
   public function doANoteThing(cs, d, style)
@@ -4211,12 +4218,21 @@ class ChartingState extends MusicBeatState
     if (strumLineNotes.members[d].overlaps(curRenderedNotes))
     {
       curRenderedNotes.forEachAlive(function(note:Note) {
-        if (note.overlapsPoint(new FlxPoint(strumLineNotes.members[d].x + 1, strumLine.y + 1)) && note.noteData == d % 4)
+        if (!delnote && note.overlapsPoint(new FlxPoint(strumLineNotes.members[d].x + 1, strumLine.y + 1)) && note.noteData == d % 4)
         {
-          // trace('tryin to delete note...');
-          saveUndo(_song);
-          if (!delnote) deleteNote(note, true);
-          delnote = true;
+          var noteDataToCheck:Int = note.noteData;
+          if (noteDataToCheck > -1 && note.mustPress != _song.notes[curSec].mustHitSection)
+            noteDataToCheck += 4;
+
+          var exists = Lambda.exists(_song.notes[curSec].sectionNotes, i ->
+            i[0] == note.strumTime && i[1] == noteDataToCheck
+          );
+
+          if (exists)
+          {
+            saveUndo(_song);
+            delnote = deleteNote(note);
+          }
         }
       });
     }
@@ -4245,6 +4261,7 @@ class ChartingState extends MusicBeatState
     var noteStrum = getStrumTime(selectionNote.y * (getSectionBeats() / 4), false) + sectionStartTime();
     var noteData:Int = Math.floor((FlxG.mouse.x - GRID_SIZE) / GRID_SIZE);
     var noteSus = 0;
+    var daAlt = false;
     var daType = currentType;
     var section = _song.notes[curSec];
     var mustPress:Bool = section.mustHitSection;
@@ -4299,6 +4316,7 @@ class ChartingState extends MusicBeatState
           daText.sprTracker = note;
         // trace('test: ' + i[0], 'startThing: ' + startThing, 'endThing: ' + endThing);
         default:
+          var beats:Float = getSectionBeats();
           var note:Note = setupNoteData(curSelectedNote, false, sectionStartTime());
           curRenderedNotes.add(note);
           if (note.sustainLength > 0)
