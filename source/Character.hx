@@ -63,10 +63,13 @@ class Character extends FlxSprite
 	public var specialAnim:Bool = false;
 	public var animationNotes:Array<Dynamic> = [];
 	public var stunned:Bool = false;
-	public var singDuration:Float = 4; //Multiplier of how long a character holds the sing pose
+	public var singDuration:Float = 4; //Multiplier of how long a character holds the sing pose 
 	public var idleSuffix:String = '';
 	public var danceIdle:Bool = false; //Character use "danceLeft" and "danceRight" instead of "idle"
 	public var skipDance:Bool = false;
+
+	//Conductor step crochet multiplier. 
+	public var holdTimerLimit:Float = 0.0011;
 
 	public var healthIcon:String = 'face';
 	public var animationsArray:Array<AnimArray> = [];
@@ -314,6 +317,7 @@ class Character extends FlxSprite
 		}
 		else if (getAnimationName().endsWith('miss') && isAnimationFinished())
 		{
+			trace('character dancing after miss');
 			dance();
 			finishAnimation();
 		}
@@ -336,7 +340,7 @@ class Character extends FlxSprite
 		if (getAnimationName().startsWith('sing')) holdTimer += elapsed;
 		else holdTimer = 0;
 		
-		if (holdTimer >= Conductor.stepCrochet * (0.0011 / (PlayState.instance.playbackRate ?? 1)) * singDuration * (PlayState.instance.singDurMult ?? 1))
+		if (holdTimer >= Conductor.stepCrochet * (holdTimerLimit / (PlayState.instance.playbackRate ?? 1)) * singDuration * (PlayState.instance.singDurMult ?? 1))
 		{
 			dance();
 			holdTimer = 0;
@@ -560,6 +564,7 @@ class Boyfriend extends Character
 	public function new(x:Float, y:Float, ?char:String = 'bf')
 	{
 		super(x, y, char, true);
+		holdTimerLimit = 0.01125;
 	}
 
 	override function update(elapsed:Float)

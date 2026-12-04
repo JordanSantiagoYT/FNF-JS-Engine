@@ -641,6 +641,8 @@ class Note extends FlxSprite
 			sustainStepCrochet = chartNoteData.sustainStepCrochet ?? 0;
 		}
 
+		earlyHitMult = chartNoteData.isSustainNote ? 0.5 : 1;
+
 		hitHealth = chartNoteData.hitHealth;
 		missHealth = chartNoteData.missHealth;
 		hitCausesMiss = chartNoteData.hitCausesMiss ?? false;

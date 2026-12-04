@@ -1571,8 +1571,8 @@ class PlayState extends MusicBeatState
 	public function startVideo(name:String, ?library:String = null, ?callback:Void->Void = null, forMidSong:Bool = false, canSkip:Bool = true, loop:Bool = false, playOnLoad:Bool = true)
 	{
 		#if VIDEOS_ALLOWED
-		inCutscene = true;
-		canPause = false;
+		inCutscene = !forMidSong;
+		canPause = forMidSong;
 
 		var foundFile:Bool = false;
 		var fileName:String = Paths.video(name, library);
@@ -1612,9 +1612,17 @@ class PlayState extends MusicBeatState
 			return videoCutscene;
 		}
 		#if (LUA_ALLOWED)
-		else addTextToDebug("Video not found: " + fileName, FlxColor.RED);
+		else {
+			inCutscene = false;
+			canPause = true;
+			addTextToDebug("Video not found: " + fileName, FlxColor.RED);
+		}
 		#else
-		else FlxG.log.error("Video not found: " + fileName);
+		else {
+			inCutscene = false;
+			canPause = true;
+			FlxG.log.error("Video not found: " + fileName);
+		}
 		#end
 		#else
 		FlxG.log.warn('Platform not supported!');
