@@ -2876,7 +2876,6 @@ class PlayState extends MusicBeatState
 				removeShaderFromCamera('camGame', screenshader);
 				screenshader.enabled = false;
 			}
-			// FlxG.watch.addQuick("RainbowShaderAmp", screenshader.shader.waveAmplitude);
 		}
 
 		if (!cpuControlled && canUseBotEnergy)
@@ -4733,8 +4732,6 @@ class PlayState extends MusicBeatState
 		final polyphony = opponentChart ? polyphonyOppo : polyphonyBF;
 		if (daNote != null)
 		{
-			// trace(daNote.toString());
-
 			if (combo > 0)
 				combo = 0;
 			else combo -= polyphony;

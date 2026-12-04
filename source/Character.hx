@@ -310,7 +310,8 @@ class Character extends FlxSprite
 				}
 				heyTimer = 0;
 			}
-		} else if(specialAnim && isAnimationFinished())
+		} 
+		else if(specialAnim && isAnimationFinished())
 		{
 			specialAnim = false;
 			dance();
@@ -337,8 +338,10 @@ class Character extends FlxSprite
 				if(isAnimationFinished()) playAnim(animation.curAnim.name, false, false, animation.curAnim.frames.length - 3);
 		}
 
-		if (getAnimationName().startsWith('sing')) holdTimer += elapsed;
-		else holdTimer = 0;
+		if (getAnimationName().startsWith('sing')) 
+			holdTimer += elapsed;
+		else 
+			holdTimer = 0;
 		
 		if (holdTimer >= Conductor.stepCrochet * (holdTimerLimit / (PlayState.instance.playbackRate ?? 1)) * singDuration * (PlayState.instance.singDurMult ?? 1))
 		{
@@ -564,7 +567,6 @@ class Boyfriend extends Character
 	public function new(x:Float, y:Float, ?char:String = 'bf')
 	{
 		super(x, y, char, true);
-		holdTimerLimit = 0.01125;
 	}
 
 	override function update(elapsed:Float)
