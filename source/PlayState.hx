@@ -125,7 +125,7 @@ class PlayState extends MusicBeatState
 	public var healthDrainAmount:Float = 0.023;
 	public var healthDrainFloor:Float = 0.1;
 
-	var strumsHit:Array<Bool> = [false, false, false, false, false, false, false, false];
+	var strumsHit:Array<Bool> = [for (i in 0...8) false];
 	public var splashesPerFrame:Array<Int> = [0, 0, 0, 0];
 
 	public var inst:FlxSound;
@@ -2949,7 +2949,7 @@ class PlayState extends MusicBeatState
 		if (scoreTxtUpdateFrame > 0) scoreTxtUpdateFrame = 0;
 		if (popUpsFrame > 0) popUpsFrame = 0;
 		if (missRecalcsPerFrame > 0) missRecalcsPerFrame = 0;
-		strumsHit = [for (i in 0...8) false];
+		strumsHit = [for (i in 0...strumsHit.length) false];
 		for (i in 0...splashesPerFrame.length)
 			if (splashesPerFrame[i] > 0) splashesPerFrame[i] = 0;
 
@@ -3147,7 +3147,6 @@ class PlayState extends MusicBeatState
 				if(!cpuControlled) {
 					keyCheck();
 				}
-				else if (ClientPrefs.charsAndBG) playerDance();
 
 				amountOfRenderedNotes = 0;
 				notes.forEach(updateNote);
@@ -4681,14 +4680,6 @@ class PlayState extends MusicBeatState
 					}
 				}
 			}
-
-			if (!holdArray.contains(true) || endingSong) {
-				if (ClientPrefs.charsAndBG) playerDance();
-			}
-
-			#if ACHIEVEMENTS_ALLOWED
-			else checkForAchievement(['oversinging']);
-			#end
 		}
 
 		// TO DO: Find a better way to handle controller inputs, this should work for now
@@ -4766,6 +4757,7 @@ class PlayState extends MusicBeatState
 			{
 				var animToPlay:String = singAnimations[Std.int(Math.abs(daNote.noteData))] + 'miss' + daNote.animSuffix;
 				char.playAnim(animToPlay, true);
+				char.holdTimer = 0;
 			}
 			if (scoreTxtUpdateFrame <= 4 && scoreTxt != null) updateScore();
 
@@ -4818,6 +4810,7 @@ class PlayState extends MusicBeatState
 			{
 				var animToPlay:String = singAnimations[Std.int(Math.abs(daNoteAlt.noteData))] + 'miss' + daNoteAlt.animSuffix;
 				char.playAnim(animToPlay, true);
+				char.holdTimer = 0;
 			}
 			if (scoreTxtUpdateFrame <= 4 && scoreTxt != null) updateScore();
 
@@ -5561,14 +5554,6 @@ class PlayState extends MusicBeatState
 			dad.dance();
 	}
 
-	public function playerDance():Void
-	{
-		final char = (opponentChart ? dad : boyfriend);
-		final anim:String = char.getAnimationName();
-		if(char.holdTimer > Conductor.stepCrochet * (0.0011 #if FLX_PITCH / FlxG.sound.music.pitch #end) * char.singDuration * singDurMult && anim.startsWith('sing') && !anim.endsWith('miss'))
-			char.dance();
-	}
-
 	public function doTwist()
 	{
 		twistShit = twistAmount * camTwistIntensity * (!twisted ? 1 : -1);
@@ -5883,9 +5868,6 @@ class PlayState extends MusicBeatState
 
 					case 'ur_good':
 						unlock = (ratingPercent >= 1 && !usedPractice);
-
-					case 'oversinging':
-						unlock = (boyfriend.holdTimer >= 10 && !usedPractice);
 
 					case 'hype':
 						unlock = (!boyfriendIdled && !usedPractice);
