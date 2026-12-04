@@ -17,8 +17,8 @@
   },
 
   "sameLine": {
-    "ifBody": "same",
-    "ifElse": "same",
+    "ifBody": "next",
+    "ifElse": "next",
     "doWhile": "next",
     "tryBody": "next",
     "tryCatch": "next"

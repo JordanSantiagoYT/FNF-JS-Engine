@@ -121,7 +121,6 @@ class PlayState extends MusicBeatState
 	public static var storyDifficulty:Int = 1;
 
 	var curTime:Float = 0;
-	var songCalc:Float = 0;
 
 	public var healthDrainAmount:Float = 0.023;
 	public var healthDrainFloor:Float = 0.1;
@@ -2005,7 +2004,7 @@ class PlayState extends MusicBeatState
 
 		callOnLuas('onUpdateScore', [miss]);
 	}
-	
+
 	function styleTimeTxt():Void
 	{
 		if (ClientPrefs.downScroll) timeTxt.y = FlxG.height - 44;
@@ -2027,7 +2026,7 @@ class PlayState extends MusicBeatState
 		timeTxt.borderSize = s.border;
 		if (ClientPrefs.timeBarStyle == 'VS Impostor') timeTxt.x = STRUM_X + (FlxG.width / 2) - 585;
 	}
-	
+
 	function createTimeBar(showTime:Bool):Void
 	{
 		final rgb = (c:Character) -> FlxColor.fromRGB(c.healthColorArray[0], c.healthColorArray[1], c.healthColorArray[2]);
@@ -2230,7 +2229,7 @@ class PlayState extends MusicBeatState
 	private var eventsPushed:Array<String> = [];
 	private function generateSong(?startingPoint:Float = 0):Void
 	{
-		var offsetStart = (startingPoint > 0 ? 500 : 0);
+		final offsetStart = (startingPoint > 0 ? 500 : 0);
 		final startTime = haxe.Timer.stamp();
 
 		songSpeedType = ClientPrefs.getGameplaySetting('scrolltype','multiplicative');
@@ -3227,7 +3226,7 @@ class PlayState extends MusicBeatState
 			for (i in shaderUpdates){
 				i(elapsed);
 			}
-			
+
 		nps = oppNPS = 0;
 		npsTime = Math.round(Conductor.songPosition);
 
@@ -3868,7 +3867,7 @@ class PlayState extends MusicBeatState
 				{
 					for (i in strumLineNotes.members)
 					{
-						var noteskin:String = (i.player == 0 ? dadNoteskin : bfNoteskin);
+						final noteskin:String = (i.player == 0 ? dadNoteskin : bfNoteskin);
 						if (noteskin != null)
 						{
 							i.updateNoteSkin(noteskin);
@@ -3952,7 +3951,7 @@ class PlayState extends MusicBeatState
 			case 'Set Property':
 				try
 				{
-					var split:Array<String> = value1.split('.');
+					final split:Array<String> = value1.split('.');
 					if(split.length > 1) {
 						FunkinLua.setVarInArray(FunkinLua.getPropertyLoopThingWhatever(split), split[split.length-1], value2);
 					} else {
@@ -4131,8 +4130,8 @@ class PlayState extends MusicBeatState
 						endCallback();
 					});
 				}
-			} 
-			else 
+			}
+			else
 				endCallback();
 		}
 	}
@@ -4990,8 +4989,8 @@ class PlayState extends MusicBeatState
 				{
 					if (combo < 0) combo = 0;
 					if (polyphony > 1 && !note.isSustainNote) totalNotes += polyphony - 1;
-					combo += polyphony; 
-					totalNotesPlayed += polyphony; 
+					combo += polyphony;
+					totalNotesPlayed += polyphony;
 					final t = Math.round(Conductor.songPosition);
 					final existing = npsMap.get(t);
 					npsMap.set(t, (existing != null ? existing : 0) + polyphony);
@@ -5151,7 +5150,7 @@ class PlayState extends MusicBeatState
 				if (polyphony > 1) totalNotes += polyphony - 1;
 				songScore += (ClientPrefs.noMarvJudge ? 350 : 500) * polyphony;
 				totalNotesPlayed += polyphony;
-				combo += polyphony; 
+				combo += polyphony;
 				final t = Math.round(Conductor.songPosition);
 				final existing = npsMap.get(t);
 				npsMap.set(t, (existing != null ? existing : 0) + polyphony);
@@ -5342,7 +5341,7 @@ class PlayState extends MusicBeatState
 		splashesPerFrame[(isDad ? 2 : 3)] += 1;
 
 		if (note != null) {
-			var strum:StrumNote = (isDad ? playerStrums : opponentStrums).members[note.noteData];
+			final strum:StrumNote = (isDad ? playerStrums : opponentStrums).members[note.noteData];
 			final susLength:Float = (!note.isSustainNote ? note.sustainLength : note.parentSL);
 			final tailLength:Int = Math.floor(susLength / Conductor.stepCrochet);
 
@@ -5352,8 +5351,8 @@ class PlayState extends MusicBeatState
 	}
 
 	public function spawnHoldSplash(note:Note) {
-		var end:Note = note;
-		var splash:SustainSplash = grpHoldSplashes.recycle(SustainSplash);
+		final end:Note = note;
+		final splash:SustainSplash = grpHoldSplashes.recycle(SustainSplash);
 		splash.setupSusSplash((note.mustPress ? playerStrums : opponentStrums).members[note.noteData], note, playbackRate);
 		grpHoldSplashes.add(end.noteHoldSplash = splash);
 	}
@@ -5368,7 +5367,7 @@ class PlayState extends MusicBeatState
 	}
 
 	public function spawnNoteSplash(x:Float, y:Float, data:Int, ?note:Note = null) {
-		var splash:NoteSplash = grpNoteSplashes.recycle(NoteSplash);
+		final splash:NoteSplash = grpNoteSplashes.recycle(NoteSplash);
 		splash.setupNoteSplash(x, y, data, note);
 		grpNoteSplashes.add(splash);
 	}
@@ -5529,7 +5528,7 @@ class PlayState extends MusicBeatState
 
 		if (curBeat % 32 == 0 && randomSpeedThing)
 		{
-			var randomShit = FlxMath.roundDecimal(FlxG.random.float(minSpeed, maxSpeed), 2);
+			final randomShit = FlxMath.roundDecimal(FlxG.random.float(minSpeed, maxSpeed), 2);
 			lerpSongSpeed(randomShit, 1);
 		}
 		if (camZooming && !endingSong && !startingSong && camHUD.zoom < 1.35 && usingBopIntervalEvent && ClientPrefs.camZooms && (curBeat % camBopInterval == 0))
@@ -5564,8 +5563,8 @@ class PlayState extends MusicBeatState
 
 	public function playerDance():Void
 	{
-		var char = (opponentChart ? dad : boyfriend);
-		var anim:String = char.getAnimationName();
+		final char = (opponentChart ? dad : boyfriend);
+		final anim:String = char.getAnimationName();
 		if(char.holdTimer > Conductor.stepCrochet * (0.0011 #if FLX_PITCH / FlxG.sound.music.pitch #end) * char.singDuration * singDurMult && anim.startsWith('sing') && !anim.endsWith('miss'))
 			char.dance();
 	}
@@ -5785,7 +5784,7 @@ class PlayState extends MusicBeatState
 
 	var strumPlay:Bool = true;
 	function StrumPlayAnim(isDad:Bool, id:Int, time:Float, ?sustain:Bool = true, ?palette:Array<FlxColor>) {
-		var spr:StrumNote = isDad ? opponentStrums.members[id] : playerStrums.members[id];
+		final spr:StrumNote = isDad ? opponentStrums.members[id] : playerStrums.members[id];
 
 		strumPlay = (!sustain || ClientPrefs.oldSusStyle && sustain);
 
@@ -5924,43 +5923,68 @@ class PlayState extends MusicBeatState
 		#if windows
 		if (!FileSystem.exists('ffmpeg.exe'))
 		{
-			trace("\"FFmpeg\" not found! (Is it in the same folder as JSEngine?)");
-			return;
+		  trace("\"FFmpeg\" not found! (Is it in the same folder as JSEngine?)");
+		  return;
 		}
 		#end
 		// Maybe check if it isn't an directory?
 		if (prefixName == null)
-				prefixName = Paths.formatToSongPath(SONG.song);
+		  prefixName = Paths.formatToSongPath(SONG.song);
 		else if (prefixName.startsWith('/'))
-				prefixName = prefixName.substr(1);
+		  prefixName = prefixName.substr(1);
 
 		// TODO: make sure this *absolutely* checks if you input an proper path
 		if (!renderPath.endsWith('/'))
-				renderPath = haxe.io.Path.addTrailingSlash(renderPath);
+		  renderPath = haxe.io.Path.addTrailingSlash(renderPath);
 
-		if(!FileSystem.exists(renderPath)) { //In case you delete the render folder/it doesn't exist
-			trace ('$renderPath folder not found! Creating the $renderPath folder...');
-      FileSystem.createDirectory(renderPath);
-    }
-		else if (!FileSystem.isDirectory(renderPath)){
-				FileSystem.deleteFile(renderPath);
-				FileSystem.createDirectory(renderPath);
+		if (!FileSystem.exists(renderPath))
+		{ // In case you delete the render folder/it doesn't exist
+		  trace('$renderPath folder not found! Creating the $renderPath folder...');
+		  FileSystem.createDirectory(renderPath);
+		}
+		else if (!FileSystem.isDirectory(renderPath))
+		{
+		  FileSystem.deleteFile(renderPath);
+		  FileSystem.createDirectory(renderPath);
 		}
 
 		ffmpegExists = true;
 
 		var fileName = '$renderPath$prefixName';
-		if(FileSystem.exists(fileName + '.mp4')) {
-			trace ('Duplicate video found! Adding anti-dupe...');
-      fileName += '-' + DateUtils.cleanedDate;
-    }
+		if (FileSystem.exists(fileName + '.mp4'))
+		{
+		  trace('Duplicate video found! Adding anti-dupe...');
+		  fileName += '-' + DateUtils.cleanedDate;
+		}
 
-		try{
-			process = new Process('ffmpeg', ['-v', 'quiet', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', lime.app.Application.current.window.width + 'x' + lime.app.Application.current.window.height, '-r', Std.string(targetFPS), '-i', '-', '-c:v', ClientPrefs.vidEncoder, '-b', Std.string(ClientPrefs.renderBitrate * 1000000), fileName + '.mp4']);
-			FlxG.autoPause = false;
-		}catch(e:Dynamic){
-			trace("Error initializing FFmpeg process: " + e);
-			process = null;
+		try
+		{
+		  process = new Process('ffmpeg', [
+			'-v',
+			'quiet',
+			'-y',
+			'-f',
+			'rawvideo',
+			'-pix_fmt',
+			'rgba',
+			'-s',
+			lime.app.Application.current.window.width + 'x' + lime.app.Application.current.window.height,
+			'-r',
+			Std.string(targetFPS),
+			'-i',
+			'-',
+			'-c:v',
+			ClientPrefs.vidEncoder,
+			'-b',
+			Std.string(ClientPrefs.renderBitrate * 1000000),
+			fileName + '.mp4'
+		  ]);
+		  FlxG.autoPause = false;
+		}
+		catch (e:Dynamic)
+		{
+		  trace("Error initializing FFmpeg process: " + e);
+		  process = null;
 		}
 	}
 

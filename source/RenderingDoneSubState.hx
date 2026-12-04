@@ -25,10 +25,13 @@ class RenderingDoneSubState extends MusicBeatSubstate {
 		PlayState.stopRender();
 
 		final leDate = Date.now();
-		if (leDate.getHours() >= 6 && leDate.getHours() <= 18) {
-			FlxG.sound.playMusic(Paths.music('PeggleCreditsOST'), 0);
-		} else {
-			FlxG.sound.playMusic(Paths.music('PeggleNightsProgressOST'), 0);
+		if (leDate.getHours() >= 6 && leDate.getHours() <= 18)
+		{
+		  FlxG.sound.playMusic(Paths.music('PeggleCreditsOST'), 0);
+		}
+		else
+		{
+		  FlxG.sound.playMusic(Paths.music('PeggleNightsProgressOST'), 0);
 		}
 		FlxG.sound.music.fadeIn(2, 0, 0.5);
 
