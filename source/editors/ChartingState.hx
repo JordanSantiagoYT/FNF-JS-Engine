@@ -206,7 +206,6 @@ class ChartingState extends MusicBeatState
   var strumLineNotes:FlxTypedGroup<StrumNote>;
   var curSong:String = 'Test';
   var amountSteps:Int = 0;
-  var bullshitUI:FlxGroup;
 
   var highlight:FlxSprite;
 
@@ -2313,13 +2312,13 @@ class ChartingState extends MusicBeatState
     waveformCacheBytes = null;
     waveformCacheBuffer = null;
 
-    var diff:String = (specialAudioName.length > 1 ? specialAudioName : difficulty).toLowerCase();
+    final diff:String = (specialAudioName.length > 1 ? specialAudioName : difficulty).toLowerCase();
     vocals = new FlxSound();
     opponentVocals = new FlxSound();
     try
     {
-      var playerVocals = Paths.voices(currentSongName, diff,
-        (characterData.vocalsP1 == null || characterData.vocalsP1.length < 1) ? 'Player' : characterData.vocalsP1);
+      final playerVocals = Paths.voices(currentSongName, diff,
+        (characterData.vocalsP1 == null || characterData.vocalsP1.length < 1) ? "Player" : characterData.vocalsP1);
       vocals.loadEmbedded(playerVocals != null ? playerVocals : Paths.voices(currentSongName, diff));
     }
     vocals.autoDestroy = false;
@@ -2328,8 +2327,15 @@ class ChartingState extends MusicBeatState
     opponentVocals = new FlxSound();
     try
     {
-      var oppVocals = Paths.voices(currentSongName, diff,
-        (characterData.vocalsP2 == null || characterData.vocalsP2.length < 1) ? 'Opponent' : characterData.vocalsP2);
+      final oppVocals = Paths.voices(currentSongName, diff,
+        (characterData.vocalsP2 == null || characterData.vocalsP2.length < 1) ? "Opponent" : characterData.vocalsP2);
+
+	  // compat with NightmareVision since they use "Opp" instead
+	  if (oppVocals == null && (characterData.vocalsP2 == null || characterData.vocalsP2.length < 1))
+	  {
+		oppVocals = Paths.voices(currentSongName, diff, "Opp");
+	  }
+
       if (oppVocals != null) opponentVocals.loadEmbedded(oppVocals);
     }
     opponentVocals.autoDestroy = false;
@@ -2351,7 +2357,7 @@ class ChartingState extends MusicBeatState
 
   function generateSong(?diff:String = '')
   {
-    FlxG.sound.playMusic(Paths.inst(currentSongName, diff), 0.6 /*, false*/);
+    FlxG.sound.playMusic(Paths.inst(currentSongName, diff), 0.6);
     if (instVolume != null) FlxG.sound.music.volume = instVolume.value;
     if (check_mute_inst != null && check_mute_inst.checked) FlxG.sound.music.volume = 0;
 
@@ -2375,18 +2381,6 @@ class ChartingState extends MusicBeatState
       if (vocals != null) vocals.play();
       if (opponentVocals != null) opponentVocals.play();
     };
-  }
-
-  function generateUI():Void
-  {
-    while (bullshitUI.members.length > 0)
-    {
-      bullshitUI.remove(bullshitUI.members[0], true);
-    }
-
-    // general shit
-    var title:FlxText = new FlxText(UI_box.x + 20, UI_box.y + 20, 0);
-    bullshitUI.add(title);
   }
 
   override function getEvent(id:String, sender:Dynamic, data:Dynamic, ?params:Array<Dynamic>)

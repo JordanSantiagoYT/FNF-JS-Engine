@@ -2270,8 +2270,17 @@ class PlayState extends MusicBeatState
 				final playerVocals = Paths.voices(curSong, diff, (boyfriend.vocalsFile == null || boyfriend.vocalsFile.length < 1) ? "Player" : boyfriend.vocalsFile);
 				vocals.loadEmbedded(playerVocals != null ? playerVocals : Paths.voices(curSong, diff));
 
-				final oppVocals = Paths.voices(curSong, diff, (dad.vocalsFile == null || dad.vocalsFile.length < 1) ? "Opponent" : dad.vocalsFile);
-				if(oppVocals != null) opponentVocals.loadEmbedded(oppVocals);
+				var oppVocals = Paths.voices(curSong, diff, (dad.vocalsFile == null || dad.vocalsFile.length < 1) ? "Opponent" : dad.vocalsFile);
+
+				// compat with NightmareVision since they use "Opp" instead
+				// DON'T THINK THIS MEANS NMV MODS ARE COMPATIBLE
+				if (oppVocals == null && (dad.vocalsFile == null || dad.vocalsFile.length < 1))
+				{
+					oppVocals = Paths.voices(curSong, diff, "Opp");
+				}
+
+				if (oppVocals != null)
+					opponentVocals.loadEmbedded(oppVocals);
 			}
 		}
 		catch(e) {}
@@ -2284,9 +2293,9 @@ class PlayState extends MusicBeatState
 		{
 			inst.loadEmbedded(Paths.inst(SONG.song, diff));
 		}
-		catch (e:Dynamic) {
+		catch (e:Dynamic) 
+		{
 			trace('Error loading instrumental of song "' + SONG.song + '": ' + e.toString());
-			inst.loadEmbedded(FlxAssets.getSound('flixel/sounds/beep'));
 		}
 		FlxG.sound.list.add(inst);
 

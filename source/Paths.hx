@@ -770,7 +770,7 @@ class Paths
   public static var currentTrackedSounds:Map<String, Sound> = [];
 
   // Returns sounds which is useful for all the sfx
-  public static function returnSound(path:String, key:String, ?library:String, stream:Bool = false)
+  public static function returnSound(path:String, key:String, ?library:String, ?beepOnNull:Bool = true, ?stream:Bool = false)
   {
     var sound:Sound = null;
     var file:String = null;
@@ -781,7 +781,8 @@ class Paths
     {
       localTrackedAssets.push(file);
       return currentTrackedSounds.get(file);
-    } else if (FileSystem.exists(file))
+    }
+	else if (FileSystem.exists(file))
     {
       #if lime_vorbis
       if (stream) sound = Sound.fromAudioBuffer(AudioBuffer.fromVorbisFile(VorbisFile.fromFile(file)));
@@ -801,7 +802,8 @@ class Paths
       {
         throw 'Cannot load sound file: $file\nMake sure it is a properly encoded .ogg file.\nError: $e';
       }
-    } else
+    }
+	else
     #end
     {
       // I hate this so god damn much
@@ -828,8 +830,16 @@ class Paths
       currentTrackedSounds.set(file, sound);
       return sound;
     }
+	
+    if (beepOnNull)
+    {
+	  trace('SOUND NOT FOUND: $key, PATH: $path');
+	  FlxG.log.error('SOUND NOT FOUND: $key, PATH: $path');
+	  return FlxAssets.getSound('flixel/sounds/beep');
+    }
+    else 
+		trace('oh no sound is returning null NOOOO ($file)');
 
-    trace('oh no its returning null NOOOO ($file)');
     return null;
   }
 
