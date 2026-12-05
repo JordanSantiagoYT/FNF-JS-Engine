@@ -3,6 +3,7 @@ package;
 import flixel.animation.FlxAnimationController;
 import flixel.graphics.FlxGraphic;
 import flixel.graphics.frames.FlxFramesCollection;
+import flixel.system.FlxAssets;
 import haxe.io.Bytes;
 import haxe.io.Path;
 import lime.media.AudioBuffer;

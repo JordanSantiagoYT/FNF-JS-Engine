@@ -14,7 +14,6 @@ import editors.CharacterEditorState;
 import editors.ChartingState;
 import flixel.addons.effects.FlxTrail;
 import flixel.input.keyboard.FlxKey;
-import flixel.system.FlxAssets;
 import flixel.ui.FlxBar;
 import flixel.util.FlxSort;
 import haxe.ds.IntMap;

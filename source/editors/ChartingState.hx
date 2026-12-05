@@ -2327,14 +2327,14 @@ class ChartingState extends MusicBeatState
     opponentVocals = new FlxSound();
     try
     {
-      final oppVocals = Paths.voices(currentSongName, diff,
+      var oppVocals = Paths.voices(currentSongName, diff,
         (characterData.vocalsP2 == null || characterData.vocalsP2.length < 1) ? "Opponent" : characterData.vocalsP2);
 
-	  // compat with NightmareVision since they use "Opp" instead
-	  if (oppVocals == null && (characterData.vocalsP2 == null || characterData.vocalsP2.length < 1))
-	  {
-		oppVocals = Paths.voices(currentSongName, diff, "Opp");
-	  }
+      // compat with NightmareVision since they use "Opp" instead
+      if (oppVocals == null && (characterData.vocalsP2 == null || characterData.vocalsP2.length < 1))
+      {
+        oppVocals = Paths.voices(currentSongName, diff, "Opp");
+      }
 
       if (oppVocals != null) opponentVocals.loadEmbedded(oppVocals);
     }
