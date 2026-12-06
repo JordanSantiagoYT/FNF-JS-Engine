@@ -422,13 +422,13 @@ class Paths
       if (FileSystem.exists(Paths.modFolders('songs/' + songKey + '.$SOUND_EXT'))
         || FileSystem.exists('assets/songs/' + songKey + '.$SOUND_EXT'))
       {
-        var voices = returnSound('songs', songKey);
+        var voices = returnSound('songs', songKey, null, false);
         return voices;
       }
     }
     var songKey:String = '${formatToSongPath(song)}/Voices';
     if (postfix != null) songKey += '-' + postfix;
-    var voices = returnSound('songs', songKey);
+    var voices = returnSound('songs', songKey, null, false);
     return voices;
   }
 
@@ -776,7 +776,7 @@ class Paths
   public static var currentTrackedSounds:Map<String, Sound> = [];
 
   // Returns sounds which is useful for all the sfx
-  public static function returnSound(path:String, key:String, ?library:String, ?beepOnNull:Bool = true, ?stream:Bool = false)
+  public static function returnSound(path:String, key:String, ?library:String, ?stream:Bool = false)
   {
     var sound:Sound = null;
     var file:String = null;
@@ -837,14 +837,8 @@ class Paths
       return sound;
     }
 	
-    if (beepOnNull)
-    {
 	  trace('SOUND NOT FOUND: $key, PATH: $path');
 	  FlxG.log.error('SOUND NOT FOUND: $key, PATH: $path');
-	  return FlxAssets.getSound('flixel/sounds/beep');
-    }
-    else 
-		trace('oh no sound is returning null NOOOO ($file)');
 
     return null;
   }
