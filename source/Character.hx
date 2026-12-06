@@ -343,7 +343,10 @@ class Character extends FlxSprite
 		else 
 			holdTimer = 0;
 		
-		if (holdTimer >= Conductor.stepCrochet * (holdTimerLimit / (PlayState.instance.playbackRate ?? 1)) * singDuration * (PlayState.instance.singDurMult ?? 1))
+		if (holdTimer >= Conductor.stepCrochet
+			* (holdTimerLimit / (PlayState.instance?.playbackRate ?? 1))
+			* singDuration
+			* (PlayState.instance?.singDurMult ?? 1))
 		{
 			dance();
 			holdTimer = 0;

@@ -159,6 +159,7 @@ class Paths
     'assets/shared/music/tea-time.$SOUND_EXT',
   ];
   
+  // currently pixels offloaded to the GPU can't be read, so this prevents any textures or whatever from being uploaded there
   public static var pixelReadExclusions:Array<String> = ['images/noteColorMenu/palette.png'];
 
   @:noCompletion private inline static function _gc(major:Bool)

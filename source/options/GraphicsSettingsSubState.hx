@@ -61,7 +61,6 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 
     // The "Memory Leaks" meme is dead...
 
-    #if !html5
     #if desktop
     // different res cant really be done on browser lol
     final option:Option = new Option('Resolution: ', "What resolution do you want the game to run in?", 'resolution', 'string', '1280x720',
@@ -94,7 +93,6 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
     option.maxValue = 1000;
     option.displayFormat = '%v FPS';
     option.onChange = onChangeFramerate;
-    #end
 
     cameras = [FlxG.cameras.list[FlxG.cameras.list.length - 1]];
 
