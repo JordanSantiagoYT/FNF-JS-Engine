@@ -1092,45 +1092,70 @@ class PlayState extends MusicBeatState
 		if (ClientPrefs.downScroll) renderedTxt.y = healthBar.y + 50;
 		if (ClientPrefs.scoreStyle == 'VS Impostor') renderedTxt.y = healthBar.y + (ClientPrefs.downScroll ? 100 : -100);
 		add(renderedTxt);
+		
+		// -- BOTPLAY TXT FUNCTIONS --
+		function applyBotplayStyle(style:String):Void {
+			if (style == null) return;
+			
+			function safeSetFont(txt:FlxText, fontFile:String, styleName:String):Void {
+				try 
+				{
+					final font = Paths.font(fontFile);
+					if (font == null) {
+						trace('botplayTxt: font "$fontFile" for style "$styleName" not found, keeping default');
+						return;
+					}
+					txt.setFormat(font, 32, FlxColor.WHITE, CENTER, OUTLINE, FlxColor.BLACK);
+				} catch (e) {
+					trace('botplayTxt: setting font "$fontFile" for style "$styleName" failed: $e');
+				}
+			}
+
+			switch (style) {
+				case 'Vanilla':
+					// default already set above
+				case 'JS Engine':
+					botplayTxt.text = 'Botplay Mode';
+					botplayTxt.borderSize = 1.5;
+				case 'Doki Doki+':
+					safeSetFont(botplayTxt, "Aller_rg.ttf", style);
+				case 'TGT V4':
+					safeSetFont(botplayTxt, "calibri.ttf", style);
+				case 'Dave Engine':
+					safeSetFont(botplayTxt, "comic.ttf", style);
+				case 'VS Impostor':
+					try {
+						botplayTxt.setFormat(
+							Paths.font("vcr.ttf"), 32,
+							FlxColor.fromRGB(dadColors[0], dadColors[1], dadColors[2]),
+							CENTER, OUTLINE, FlxColor.BLACK
+						);
+					} catch (e) {
+						trace('botplayTxt: VS Impostor style failed, keeping default: $e');
+					}
+
+				default:
+					trace('botplayTxt: unknown style "$style", using default');
+			}
+		}
+		// ---------------------------------------------------------
 
 		//create default botplay text
 		botplayTxt = new FlxText(400, timeBarBG.y + 55, FlxG.width - 800, "BOTPLAY", 32);
 		botplayTxt.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, CENTER, OUTLINE, FlxColor.BLACK);
 		botplayTxt.scrollFactor.set();
 		botplayTxt.borderSize = 1.25;
-		botplayTxt.visible = cpuControlled && (!ClientPrefs.hideHud && ClientPrefs.botTxtStyle != 'Hide');
+		botplayTxt.visible = cpuControlled && !ClientPrefs.hideHud && ClientPrefs.botTxtStyle != 'Hide';
 		add(botplayTxt);
 		if (ClientPrefs.downScroll)
 			botplayTxt.y = timeBarBG.y - 78;
 
-		// just because, people keep making issues about it
-		try{
-			var botStyle = ClientPrefs.botTxtStyle;
-			switch(botStyle)
-			{
-				case 'Vanilla': //Do nothing.
-				case 'JS Engine':
-					botplayTxt.text = 'Botplay Mode';
-					botplayTxt.borderSize = 1.5;
+		// apply style, each style is isolated so one bad font doesn't break the rest
+		applyBotplayStyle(ClientPrefs.botTxtStyle);
 
-				case 'Doki Doki+':
-					botplayTxt.setFormat(Paths.font("Aller_rg.ttf"), 32, FlxColor.WHITE, CENTER, OUTLINE, FlxColor.BLACK);
-				case 'TGT V4':
-					botplayTxt.setFormat(Paths.font("calibri.ttf"), 32, FlxColor.WHITE, CENTER, OUTLINE, FlxColor.BLACK);
-				case 'Dave Engine':
-					botplayTxt.setFormat(Paths.font("comic.ttf"), 32, FlxColor.WHITE, CENTER, OUTLINE, FlxColor.BLACK);
-				case 'VS Impostor':
-					botplayTxt.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.fromRGB(dadColors[0], dadColors[1], dadColors[2]), CENTER, OUTLINE, FlxColor.BLACK);
-			}
-		}
-		catch(e){
-			trace("Failed to display/create botplayTxt: " + e);
-		}
-		if (botplayTxt != null){
-			if (!cpuControlled && practiceMode) {
-				botplayTxt.text = 'Practice Mode';
-				botplayTxt.visible = true;
-			}
+		if (!cpuControlled && practiceMode) {
+			botplayTxt.text = 'Practice Mode';
+			botplayTxt.visible = true;
 		}
 
 		if (ClientPrefs.hideHud) {
