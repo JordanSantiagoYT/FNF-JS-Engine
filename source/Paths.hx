@@ -515,11 +515,15 @@ class Paths
   {
     key = 'images/$key' + '.png';
     var bitmap:BitmapData = null;
-    if (currentTrackedAssets.exists(key))
+    final cached:FlxGraphic = currentTrackedAssets.get(key);
+
+    if (cached != null && !cached.isDestroyed)
     {
       localTrackedAssets.push(key);
-      return currentTrackedAssets.get(key);
+      return cached;
     }
+
+    currentTrackedAssets.remove(key);
     return cacheBitmap(key, parentFolder, bitmap);
   }
 
@@ -1028,26 +1032,30 @@ class Paths
 			var metadataContent:String = optionalText('$cacheKey/metadata.json');
 
 			if (spriteJson != null) {
-				spritemaps.push({source: image(folder), json: resolveJson(spriteJson)});
-			} else {
-				for (i in 0...10) {
-					var st:String = (i == 0) ? '' : '$i';
-					var json:String = optionalText('$cacheKey/spritemap$st.json');
-					if (json == null) continue;
-					var graphic = image('$folder/spritemap$st');
-					if (graphic == null) {
-						trace('Paths.loadAnimateAtlas: spritemap$st.json found but image is missing for "$cacheKey".');
-						continue;
-					}
-					spritemaps.push({source: graphic, json: json});
-				}
-				if (spritemaps.length == 0) {
-					trace('Paths.loadAnimateAtlas: no spritemap*.json found under "$cacheKey".');
-					return;
-				}
-				
-				spr.frames = animate.FlxAnimateFrames.fromAnimate(animationContent, spritemaps, metadataContent, cacheKey, unique, settings);
-			}
+        spritemaps.push({source: image(folder), json: resolveJson(spriteJson)});
+      } else {
+        for (i in 0...10) {
+          var st:String = (i == 0) ? '' : '$i';
+          var json:String = optionalText('$cacheKey/spritemap$st.json');
+          if (json == null) continue;
+
+          var graphic = image('$folder/spritemap$st');
+          if (graphic == null) {
+            trace('Paths.loadAnimateAtlas: spritemap$st.json found but image is missing for "$cacheKey".');
+            continue;
+          }
+
+          spritemaps.push({source: graphic, json: json});
+        }
+
+        if (spritemaps.length == 0) {
+          trace('Paths.loadAnimateAtlas: no spritemap*.json found under "$cacheKey".');
+          return;
+        }
+      }
+
+      if (spr != null)
+        spr.frames = animate.FlxAnimateFrames.fromAnimate(animationContent, spritemaps, metadataContent, cacheKey, unique, settings);
 		} 
 		else 
 		{

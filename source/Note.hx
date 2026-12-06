@@ -674,7 +674,6 @@ class Note extends FlxSprite
 		if (PlayState.isPixelStage)
 		{
 			@:privateAccess reloadNote(texture);
-			if (isSustainNote) offsetX += 30;
 		}
 
 		if (!changeSize && !PlayState.isPixelStage)
