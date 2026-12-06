@@ -1,7 +1,6 @@
 package;
 
 import backend.NoteTypesConfig;
-import play.objects.SustainSplash;
 import shaders.RGBPalette.RGBShaderReference;
 import shaders.RGBPalette;
 
@@ -133,9 +132,8 @@ class Note extends FlxSprite
 		b: -1,
 		a: 1
 	};
-	public var noteHoldSplash:SustainSplash;
-
 	// Lua shit
+	@:keep
 	public var noteSplashDisabled:Bool = false;
 
 	public var offsetX:Float = 0;

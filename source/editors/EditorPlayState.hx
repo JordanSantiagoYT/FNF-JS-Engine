@@ -7,7 +7,6 @@ import Song.SwagSong;
 import flixel.input.keyboard.FlxKey;
 import flixel.util.FlxSort;
 import openfl.events.KeyboardEvent;
-import play.objects.SustainSplash;
 
 class EditorPlayState extends MusicBeatState
 {
@@ -15,7 +14,6 @@ class EditorPlayState extends MusicBeatState
 	public var strumLineNotes:FlxTypedGroup<StrumNote>;
 	public var opponentStrums:FlxTypedGroup<StrumNote>;
 	public var playerStrums:FlxTypedGroup<StrumNote>;
-	public var grpHoldSplashes:FlxTypedGroup<SustainSplash>;
 	public var grpNoteSplashes:FlxTypedGroup<NoteSplash>;
 
 	public var sustainNotes:FlxTypedGroup<Note>;
@@ -88,22 +86,12 @@ class EditorPlayState extends MusicBeatState
 		notes = new FlxTypedGroup<Note>();
 		add(notes);
 
-		grpHoldSplashes = new FlxTypedGroup<SustainSplash>((ClientPrefs.maxSplashLimit != 0 ? ClientPrefs.maxSplashLimit : 10000));
-		add(grpHoldSplashes);
-
 		grpNoteSplashes = new FlxTypedGroup<NoteSplash>();
 		add(grpNoteSplashes);
 
-		var splash:NoteSplash = new NoteSplash(100, 100, 0);
+		final splash:NoteSplash = new NoteSplash(100, 100, 0);
 		grpNoteSplashes.add(splash);
 		splash.alpha = 0.0;
-
-		SustainSplash.startCrochet = Conductor.stepCrochet;
-		SustainSplash.frameRate = Math.floor(24 / 100 * PlayState.SONG.bpm);
-		var splash:SustainSplash = new SustainSplash();
-		grpHoldSplashes.add(splash);
-		splash.visible = true;
-		splash.alpha = 0.0001;
 
 		Paths.initDefaultSkin(PlayState.SONG.arrowSkin);
 
@@ -172,14 +160,14 @@ class EditorPlayState extends MusicBeatState
 		if (PlayState.SONG.windowName != null && PlayState.SONG.windowName != '')
 			MusicBeatState.windowNamePrefix = PlayState.SONG.windowName;
 
-		var songData = PlayState.SONG;
+		final songData = PlayState.SONG;
 
-		var diff:String = (songData.specialAudioName.length > 1 ? songData.specialAudioName : CoolUtil.difficultyString()).toLowerCase();
+		final diff:String = (songData.specialAudioName.length > 1 ? songData.specialAudioName : CoolUtil.difficultyString()).toLowerCase();
 
 		Conductor.bpm = songData.bpm;
 
-		var boyfriendVocals:String = loadCharacterFile(PlayState.SONG.player1).vocals_file;
-		var dadVocals:String = loadCharacterFile(PlayState.SONG.player2).vocals_file;
+		final boyfriendVocals:String = loadCharacterFile(PlayState.SONG.player1).vocals_file;
+		final dadVocals:String = loadCharacterFile(PlayState.SONG.player2).vocals_file;
 
 		vocals = new FlxSound();
 		opponentVocals = new FlxSound();
@@ -187,11 +175,19 @@ class EditorPlayState extends MusicBeatState
 		{
 			if (songData.needsVoices)
 			{
-				var playerVocals = Paths.voices(songData.song, diff, (boyfriendVocals == null || boyfriendVocals.length < 1) ? 'Player' : boyfriendVocals);
+				final playerVocals = Paths.voices(songData.song, diff, (boyfriendVocals == null || boyfriendVocals.length < 1) ? 'Player' : boyfriendVocals);
 				vocals.loadEmbedded(playerVocals != null ? playerVocals : Paths.voices(songData.song, diff));
 
-				var oppVocals = Paths.voices(songData.song, diff, (dadVocals == null || dadVocals.length < 1) ? 'Opponent' : dadVocals);
-				if(oppVocals != null) opponentVocals.loadEmbedded(oppVocals);
+				var oppVocals = Paths.voices(songData.song, diff, (dadVocals == null || dadVocals.length < 1) ? "Opponent" : dadVocals);
+
+				// compat with NightmareVision since they use "Opp" instead
+				if (oppVocals == null && (dadVocals == null || dadVocals.length < 1))
+				{
+					oppVocals = Paths.voices(songData.song, diff, "Opp");
+				}
+
+				if (oppVocals != null)
+					opponentVocals.loadEmbedded(oppVocals);
 			}
 		}
 		catch(e:Dynamic) {}
@@ -290,11 +286,11 @@ class EditorPlayState extends MusicBeatState
 
 		generatedMusic = true;
 
-		var endTime = Sys.time();
+		final endTime = Sys.time();
 
 		openfl.system.System.gc();
 
-		var elapsedTime = endTime - startTime;
+		final elapsedTime = endTime - startTime;
 
 		trace('Done! The chart was loaded in ' + elapsedTime + " seconds.");
 	}
@@ -732,8 +728,6 @@ class EditorPlayState extends MusicBeatState
 				}
 			}
 
-			if (ClientPrefs.noteSplashes && note.isSustainNote) spawnHoldSplashOnNote(note);
-
 			if (!note.isSustainNote) invalidateNote(note);
 
 			note.wasGoodHit = true;
@@ -959,27 +953,6 @@ class EditorPlayState extends MusicBeatState
 			spr.playAnim('confirm', true);
 			spr.resetAnim = time;
 		}
-	}
-
-	public function spawnHoldSplashOnNote(note:Note, ?isDad:Bool = false) {
-		if (!ClientPrefs.noteSplashes || note == null)
-			return;
-
-		if (note != null) {
-			var strum:StrumNote = (isDad ? playerStrums : opponentStrums).members[note.noteData];
-			final susLength:Float = (!note.isSustainNote ? note.sustainLength : note.parentSL);
-			final tailLength:Int = Math.floor(susLength / Conductor.stepCrochet);
-
-			if(strum != null && tailLength != 0)
-				spawnHoldSplash(note);
-		}
-	}
-
-	public function spawnHoldSplash(note:Note) {
-		var end:Note = note;
-		var splash:SustainSplash = grpHoldSplashes.recycle(SustainSplash);
-		splash.setupSusSplash((note.mustPress ? playerStrums : opponentStrums).members[note.noteData], note, 1);
-		grpHoldSplashes.add(end.noteHoldSplash = splash);
 	}
 
 	// Note splash shit, duh
