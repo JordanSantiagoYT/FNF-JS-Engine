@@ -2095,6 +2095,7 @@ class ChartingState extends MusicBeatState
     mouseScrollingQuant = new FlxUICheckBox(10, 180, null, null, "Mouse Scrolling Quantization", 100);
     if (FlxG.save.data.mouseScrollingQuant == null) FlxG.save.data.mouseScrollingQuant = false;
     mouseScrollingQuant.checked = FlxG.save.data.mouseScrollingQuant;
+    mouseQuant = FlxG.save.data.mouseScrollingQuant;
 
     mouseScrollingQuant.callback = function() {
       FlxG.save.data.mouseScrollingQuant = mouseScrollingQuant.checked;
@@ -2951,7 +2952,6 @@ class ChartingState extends MusicBeatState
           FlxG.sound.music.pause();
           pauseVocals();
           resetBuddies();
-          lilBf.color = lilOpp.color = FlxColor.WHITE;
           if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.unpauseMusic(2);
         } else
         {
@@ -2964,7 +2964,6 @@ class ChartingState extends MusicBeatState
           }
           if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.pauseMusic();
           resetBuddies();
-          lilBf.color = lilOpp.color = FlxColor.WHITE;
         }
       }
 
@@ -3005,7 +3004,6 @@ class ChartingState extends MusicBeatState
         if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.unpauseMusic(2);
         FlxG.sound.music.pause();
         resetBuddies();
-        lilBf.color = lilOpp.color = FlxColor.WHITE;
         
         if (!mouseQuant)
         {
@@ -3019,7 +3017,6 @@ class ChartingState extends MusicBeatState
       {
         if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.unpauseMusic(2);
         resetBuddies();
-        lilBf.color = lilOpp.color = FlxColor.WHITE;
         FlxG.sound.music.pause();
 
         var holdingShift:Float = 1;
@@ -3242,7 +3239,6 @@ class ChartingState extends MusicBeatState
     FlxG.sound.music.pause();
     updateCurStep();
     resetBuddies();
-    lilBf.color = lilOpp.color = FlxColor.WHITE;
 
     var beat:Float = curDecStep / 4;
     var snap:Float = quantization / 4;
@@ -3263,6 +3259,7 @@ class ChartingState extends MusicBeatState
   {
     lilBf.animation.play("idle");
     lilOpp.animation.play("idle");
+    lilBf.color = lilOpp.color = FlxColor.WHITE;
   }
 
   function updateZoom()
@@ -3714,7 +3711,6 @@ class ChartingState extends MusicBeatState
     {
       if (FlxG.sound.music.playing && idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.pauseMusic();
       resetBuddies();
-      lilBf.color = lilOpp.color = FlxColor.WHITE;
       curSec = sec;
       if (updateMusic)
       {
