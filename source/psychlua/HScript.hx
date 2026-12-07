@@ -33,7 +33,9 @@ class HScript
 		#if HSCRIPT_ALLOWED
 		if(parent.hscript == null)
 		{
+			#if (debug || !LESS_NOISE)
 			trace('initializing haxe interp for: ${parent.scriptName}');
+			#end
 			parent.hscript = new HScript(parent);
 		}
 		#end
@@ -196,7 +198,7 @@ class HScript
 			LuaUtils.luaTrace("runHaxeCode: HScript isn't supported on this platform!", false, false, FlxColor.RED);
 			#end
 
-			trace('runHaxeCode added');
+			// trace('runHaxeCode added');
 
 			if(retVal != null && !LuaUtils.isOfTypes(retVal, types)) retVal = null;
 			return retVal;

@@ -4,7 +4,7 @@ import flixel.util.typeLimit.NextState;
 import haxe.io.Path;
 
 class LoadingState extends MusicBeatState {
-	// TO DO: Make this easier
+	// TODO: Make this easier
 
 	public static function loadAndSwitchState(target:NextState, stopMusic = false) {
 		FlxG.switchState(getNextState(target, stopMusic));
@@ -12,13 +12,15 @@ class LoadingState extends MusicBeatState {
 
 	static function getNextState(target:NextState, stopMusic = false):NextState {
 		var directory:String = 'shared';
-		var weekDir:String = StageData.forceNextDirectory;
+		final weekDir:String = StageData.forceNextDirectory;
 		StageData.forceNextDirectory = null;
 
 		if(weekDir != null && weekDir.length > 0 && weekDir != '') directory = weekDir;
 
 		Paths.setCurrentLevel(directory);
+		#if (debug || !LESS_NOISE)
 		trace('Setting asset folder to ' + directory);
+		#end
 
 		#if NO_PRELOAD_ALL
 		var loaded:Bool = false;

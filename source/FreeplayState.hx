@@ -684,7 +684,9 @@ class FreeplayState extends MusicBeatState
               PlayState.storyDifficulty = curDifficulty;
               PlayState.isStoryMode = PlayState.wasOriginallyFreeplay = ClientPrefs.alwaysTriggerCutscene;
 
+			  #if (debug || !LESS_NOISE)
               trace('CURRENT WEEK: ' + WeekData.getWeekFileName());
+			  #end
 
               colorTween?.cancel();
 

@@ -147,8 +147,10 @@ class Conductor
 			totalSteps += deltaSteps;
 			totalPos += ((60 / curBPM) * 1000 / 4) * deltaSteps;
 		}
+		#if (debug || !LESS_NOISE)
 		if (bpmChangeMap.length > 0)
 			trace("new BPM map BUDDY " + bpmChangeMap);
+		#end
 	}
 
 	static function getSectionBeats(song:SwagSong, section:Int)

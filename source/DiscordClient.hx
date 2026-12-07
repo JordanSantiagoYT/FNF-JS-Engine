@@ -80,7 +80,9 @@ class DiscordClient
 		discordHandlers.errored = Function.fromStaticFunction(onError);
 		Discord.Initialize(clientID, cpp.RawPointer.addressOf(discordHandlers), #if (hxdiscord_rpc > "1.2.4") false #else 1 #end, null);
 
+		#if (debug || !LESS_NOISE)
 		if(!isInitialized) trace("Discord Client initialized");
+		#end
 
 		if (__thread == null)
 		{

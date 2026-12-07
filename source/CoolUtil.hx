@@ -6,6 +6,7 @@ import haxe.io.Path;
 import lime.app.Application;
 import shaders.RGBPalette;
 
+// TODO: start moving a lot of these out from here because it's pretty messy currently
 class CoolUtil
 {
 	public static var defaultDifficulties:Array<String> = ['Easy', 'Normal', 'Hard'];

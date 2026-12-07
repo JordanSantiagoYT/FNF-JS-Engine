@@ -100,7 +100,9 @@ class FunkinLua {
 			return;
 		}
 
+		#if (debug || !LESS_NOISE)
 		trace('lua file loaded succesfully:' + scriptName);
+		#end
 
 		// Lua shit
 		set('Function_StopLua', Function_StopLua);
