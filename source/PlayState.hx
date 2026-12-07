@@ -4710,7 +4710,11 @@ class PlayState extends MusicBeatState
 			totalPlayed++;
 			if (missRecalcsPerFrame <= 3) RecalculateRating(true);
 
-			final char:Character = !daNote.gfNote ? !opponentChart ? boyfriend : dad : gf;
+			if (bothSides) oppTrigger = bothSides && daNote.doOppStuff;
+			else if (opponentChart && !oppTrigger) oppTrigger = true;
+			doGf = daNote.gfNote;
+
+			final char:Character = (doGf ? gf : (!oppTrigger ? boyfriend : dad));
 
 			if(char != null && !daNote.noMissAnimation && char.hasMissAnimations && ClientPrefs.charsAndBG)
 			{

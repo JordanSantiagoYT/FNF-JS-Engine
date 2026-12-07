@@ -422,13 +422,13 @@ class Paths
       if (FileSystem.exists(Paths.modFolders('songs/' + songKey + '.$SOUND_EXT'))
         || FileSystem.exists('assets/songs/' + songKey + '.$SOUND_EXT'))
       {
-        var voices = returnSound('songs', songKey);
+        var voices = returnSound('songs', songKey, null, false);
         return voices;
       }
     }
     var songKey:String = '${formatToSongPath(song)}/Voices';
     if (postfix != null) songKey += '-' + postfix;
-    var voices = returnSound('songs', songKey);
+    var voices = returnSound('songs', songKey, null, false);
     return voices;
   }
 

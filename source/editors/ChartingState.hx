@@ -2095,6 +2095,7 @@ class ChartingState extends MusicBeatState
     mouseScrollingQuant = new FlxUICheckBox(10, 180, null, null, "Mouse Scrolling Quantization", 100);
     if (FlxG.save.data.mouseScrollingQuant == null) FlxG.save.data.mouseScrollingQuant = false;
     mouseScrollingQuant.checked = FlxG.save.data.mouseScrollingQuant;
+    mouseQuant = FlxG.save.data.mouseScrollingQuant;
 
     mouseScrollingQuant.callback = function() {
       FlxG.save.data.mouseScrollingQuant = mouseScrollingQuant.checked;
@@ -2394,7 +2395,38 @@ class ChartingState extends MusicBeatState
         case 'Must hit section':
           _song.notes[curSec].mustHitSection = check.checked;
 
-          // updateGrid(); No need to update the grid if there's literally nothing to change
+          // one cool optimization for this: we can just swap every note's mustPress!
+          for (note in curRenderedNotes.members)
+          {
+            if (note == null) continue;
+            note.mustPress = !note.mustPress;
+          }
+
+          //however for the next section, we need to swap their positions accordingly!
+          if (curSec + 1 < _song.notes.length)
+          {
+            final nextSection = _song.notes[curSec + 1];
+            final differentSections:Bool = _song.notes[curSec].mustHitSection != nextSection.mustHitSection;
+
+            for (note in nextRenderedNotes.members)
+            {
+              if (note == null || note.noteData < 0) continue;
+
+              var daNoteInfo:Int = note.noteData;
+              if (note.mustPress != nextSection.mustHitSection)
+                daNoteInfo += 4;
+
+              note.x = (daNoteInfo + 1) * GRID_SIZE;
+
+              if (differentSections)
+                note.x += (daNoteInfo > 3 ? -4 : 4) * GRID_SIZE;
+
+              //Since we're only moving the notes, the sustain can be moved without having to rebuild it.
+              final sustain = susMap.get(note);
+              if (sustain != null)
+                sustain.x = note.x + (GRID_SIZE * 0.5) - 4;
+            }
+          }
           updateHeads();
 
         case 'GF section':
@@ -2920,7 +2952,6 @@ class ChartingState extends MusicBeatState
           FlxG.sound.music.pause();
           pauseVocals();
           resetBuddies();
-          lilBf.color = lilOpp.color = FlxColor.WHITE;
           if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.unpauseMusic(2);
         } else
         {
@@ -2933,7 +2964,6 @@ class ChartingState extends MusicBeatState
           }
           if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.pauseMusic();
           resetBuddies();
-          lilBf.color = lilOpp.color = FlxColor.WHITE;
         }
       }
 
@@ -2974,7 +3004,6 @@ class ChartingState extends MusicBeatState
         if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.unpauseMusic(2);
         FlxG.sound.music.pause();
         resetBuddies();
-        lilBf.color = lilOpp.color = FlxColor.WHITE;
         
         if (!mouseQuant)
         {
@@ -2988,7 +3017,6 @@ class ChartingState extends MusicBeatState
       {
         if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.unpauseMusic(2);
         resetBuddies();
-        lilBf.color = lilOpp.color = FlxColor.WHITE;
         FlxG.sound.music.pause();
 
         var holdingShift:Float = 1;
@@ -3211,7 +3239,6 @@ class ChartingState extends MusicBeatState
     FlxG.sound.music.pause();
     updateCurStep();
     resetBuddies();
-    lilBf.color = lilOpp.color = FlxColor.WHITE;
 
     var beat:Float = curDecStep / 4;
     var snap:Float = quantization / 4;
@@ -3232,6 +3259,7 @@ class ChartingState extends MusicBeatState
   {
     lilBf.animation.play("idle");
     lilOpp.animation.play("idle");
+    lilBf.color = lilOpp.color = FlxColor.WHITE;
   }
 
   function updateZoom()
@@ -3683,7 +3711,6 @@ class ChartingState extends MusicBeatState
     {
       if (FlxG.sound.music.playing && idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.pauseMusic();
       resetBuddies();
-      lilBf.color = lilOpp.color = FlxColor.WHITE;
       curSec = sec;
       if (updateMusic)
       {
