@@ -2409,21 +2409,21 @@ class ChartingState extends MusicBeatState
 
             for (note in nextRenderedNotes.members)
             {
-                if (note == null || note.noteData < 0) continue;
+              if (note == null || note.noteData < 0) continue;
 
-                var daNoteInfo:Int = note.noteData;
-                if (note.mustPress != nextSection.mustHitSection)
-                    daNoteInfo += 4;
+              var daNoteInfo:Int = note.noteData;
+              if (note.mustPress != nextSection.mustHitSection)
+                daNoteInfo += 4;
 
-                note.x = (daNoteInfo + 1) * GRID_SIZE;
+              note.x = (daNoteInfo + 1) * GRID_SIZE;
 
-                if (differentSections)
-                    note.x += (daNoteInfo > 3 ? -4 : 4) * GRID_SIZE;
+              if (differentSections)
+                note.x += (daNoteInfo > 3 ? -4 : 4) * GRID_SIZE;
 
-                //Since we're only moving the notes, the sustain can be moved without having to rebuild it.
-                final sustain = susMap.get(note);
-                if (sustain != null)
-                    sustain.x = note.x + (GRID_SIZE * 0.5) - 4;
+              //Since we're only moving the notes, the sustain can be moved without having to rebuild it.
+              final sustain = susMap.get(note);
+              if (sustain != null)
+                sustain.x = note.x + (GRID_SIZE * 0.5) - 4;
             }
           }
           updateHeads();
