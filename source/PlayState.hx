@@ -12,16 +12,16 @@ import Song.SwagSong;
 import StageData;
 import editors.CharacterEditorState;
 import editors.ChartingState;
+import haxe.ds.IntMap;
+import openfl.system.System;
+import openfl.events.KeyboardEvent;
 import flixel.addons.effects.FlxTrail;
 import flixel.input.keyboard.FlxKey;
 import flixel.ui.FlxBar;
 import flixel.util.FlxSort;
-import haxe.ds.IntMap;
 import objects.*;
-import openfl.events.KeyboardEvent;
-import openfl.system.System;
-import play.RatingQuotes;
 import play.objects.*;
+import play.RatingQuotes;
 #if SHADERS_ALLOWED
 import shaders.ErrorHandledShader;
 #end
@@ -1097,7 +1097,9 @@ class PlayState extends MusicBeatState
 		function applyBotplayStyle(style:String):Void {
 			if (style == null) return;
 			
-			function safeSetFont(txt:FlxText, fontFile:String, styleName:String):Void {
+			// safely set the font, to avoid crashes
+			function safeSetFont(txt:FlxText, fontFile:String, styleName:String):Void 
+			{
 				try 
 				{
 					final font = Paths.font(fontFile);
@@ -1110,8 +1112,9 @@ class PlayState extends MusicBeatState
 					trace('botplayTxt: setting font "$fontFile" for style "$styleName" failed: $e');
 				}
 			}
-
-			switch (style) {
+			// set the styles here
+			switch (style) 
+			{
 				case 'Vanilla':
 					// default already set above
 				case 'JS Engine':
@@ -1487,80 +1490,8 @@ class PlayState extends MusicBeatState
 		#end
 	}
 
-	public function addShaderToCamera(cam:String,effect:Dynamic){//STOLE FROM ANDROMEDA	// actually i got it from old psych engine
-		switch(cam.toLowerCase()) {
-			case 'camhud' | 'hud':
-				camHUD.addShader(effect.shader);
-			case 'camother' | 'other':
-				camOther.addShader(effect.shader);
-			case 'camgame' | 'game':
-				camGame.addShader(effect.shader);
-			default:
-				if(modchartSprites.exists(cam)) {
-					Reflect.setProperty(modchartSprites.get(cam),"shader",effect.shader);
-				} else if(modchartTexts.exists(cam)) {
-					Reflect.setProperty(modchartTexts.get(cam),"shader",effect.shader);
-				} else {
-					var OBJ = Reflect.getProperty(PlayState.instance,cam);
-					Reflect.setProperty(OBJ,"shader", effect.shader);
-				}
-		}
- 	}
-
-	public function removeShaderFromCamera(cam:String,effect:Dynamic){
-		switch(cam.toLowerCase()) {
-			case 'camhud' | 'hud':
-				if(camHUD.removeShader(effect.shader))
-				{
-					trace("Removed shader successfully");
-				}
-				else
-				{
-					trace("Shader wasn't found");
-				}
-			case 'camother' | 'other':
-				if(camOther.removeShader(effect.shader))
-				{
-					trace("Removed shader successfully");
-				}
-				else
-				{
-					trace("Shader wasn't found");
-				}
-			case 'camgame' | 'game':
-				if(camGame.removeShader(effect.shader))
-				{
-					trace("Removed shader successfully");
-				}
-				else
-				{
-					trace("Shader wasn't found");
-				}
-			default:
-				if(modchartSprites.exists(cam)) {
-					Reflect.setProperty(modchartSprites.get(cam),"shader",null);
-				} else if(modchartTexts.exists(cam)) {
-					Reflect.setProperty(modchartTexts.get(cam),"shader",null);
-				} else {
-					var OBJ = Reflect.getProperty(PlayState.instance,cam);
-					Reflect.setProperty(OBJ,"shader", null);
-				}
-			}
-	}
-	public function clearShaderFromCamera(cam:String){
-		switch(cam.toLowerCase()) {
-			case 'camhud' | 'hud':
-				camHUD.filters = [];
-			case 'camother' | 'other':
-				camOther.filters = [];
-			case 'camgame' | 'game':
-				camGame.filters = [];
-			default:
-				camGame.filters = [];
-		}
-	}
-
-	public function getLuaObject(tag:String, text:Bool=true):FlxSprite {
+	public function getLuaObject(tag:String, text:Bool=true):FlxSprite 
+	{
 		if(modchartSprites.exists(tag)) return modchartSprites.get(tag);
 		if(text && modchartTexts.exists(tag)) return modchartTexts.get(tag);
 		if(variables.exists(tag)) return variables.get(tag);
@@ -2895,7 +2826,7 @@ class PlayState extends MusicBeatState
 				screenshader.update(elapsed);
 			else
 			{
-				removeShaderFromCamera('camGame', screenshader);
+				CoolUtil.removeShaderFromCamera('camGame', screenshader);
 				screenshader.enabled = false;
 			}
 		}

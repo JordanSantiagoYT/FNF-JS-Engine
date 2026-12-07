@@ -493,6 +493,73 @@ class CoolUtil
 
 		return total;
 	}
+	
+	public static function addShaderToCamera(cam:String, effect:Dynamic):Bool
+	{
+		if (cam == null)    { trace('[addShader] cam is null, ignoring'); return false; }
+		if (effect == null) { trace('[addShader] effect is null for cam "$cam", ignoring'); return false; }
+
+		final shaderObj:Dynamic = Reflect.getProperty(effect, 'shader');
+		if (!Std.isOfType(shaderObj, FlxShader))
+		{
+			trace('[addShader] cam "$cam": ${ShaderUtil.describe(effect)} has no usable "shader" field');
+			return false;
+		}
+
+		return ShaderUtil.addToCamera(resolveCamera(cam, 'addShader'), cast shaderObj);
+	}
+
+	// shared by add + clear so unknown names behave the same way in both
+	static function resolveCamera(cam:String, tag:String):FlxCamera
+	{
+		if (ShaderUtil.isCameraAlias(cam)) return ShaderUtil.getCamera(cam);
+
+		final game = PlayState.instance;
+		if (game == null)
+		{
+			trace('[$tag] PlayState.instance is null, using first camera in the list.');
+			return FlxG.cameras.list[0];
+		}
+
+		trace('[$tag] unknown cam "$cam", falling back to camGame');
+		return game.camGame;
+	}
+
+	public static function removeShaderFromCamera(cam:String, ?effect:Dynamic):Bool
+	{
+		if (cam == null) { trace('[removeShader] cam is null, ignoring'); return false; }
+
+		if (effect == null)
+		{
+			final msg = '[removeShader] no effect given for cam "$cam", falling back to clearing ALL shaders from it';
+			trace(msg);
+			#if LUA_ALLOWED
+			if (PlayState.instance != null) PlayState.instance.addTextToDebug(msg, FlxColor.YELLOW);
+			#end
+			return clearShaderFromCamera(cam);
+		}
+
+		final effectName = ShaderUtil.describe(effect);
+		final shaderObj:Dynamic = Reflect.getProperty(effect, 'shader');
+
+		if (ShaderUtil.isCameraAlias(cam))
+			return ShaderUtil.removeFromCamera(ShaderUtil.getCamera(cam), shaderObj, cam, effectName);
+
+		return ShaderUtil.clearObjectShader(resolveShaderTarget(cam), cam, effectName);
+	}
+
+	public static function clearShaderFromCamera(cam:String):Bool
+	{
+		if (cam == null) { trace('[clearShaders] cam is null, ignoring'); return false; }
+		return ShaderUtil.clearCamera(resolveCamera(cam, 'clearShaders'));
+	}
+
+	static function resolveShaderTarget(name:String):Dynamic
+	{
+		final game = PlayState.instance;
+		if (game == null) return null;
+		return game.getLuaObject(name) ?? Reflect.getProperty(game, name);
+	}
 
 	/** Quick Function to Fix Save Files for Flixel 5
 		if you are making a mod, you are gonna wanna change "ShadowMario" to something else

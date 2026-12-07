@@ -1,4 +1,4 @@
-package utils;
+package backend.utils;
 
 // basically PlatformUtil but where all the code glue goes
 #if cpp
@@ -62,7 +62,7 @@ class PlatformUtilNative
     ')
    */
   #end
-  static function getWindowsTransparentNative(res:Int = 0) // Only works on windows, otherwise returns 0!
+  public static function getWindowsTransparentNative(res:Int = 0) // Only works on windows, otherwise returns 0!
   {
     return res;
   }
@@ -79,7 +79,7 @@ class PlatformUtilNative
         );
     ')
   #end
-  static function sendFakeMsgBoxNative(desc:String = "", res:Int = 0) // TODO: Linux and macOS (will do soon)
+  public static function sendFakeMsgBoxNative(desc:String = "", res:Int = 0) // TODO: Linux and macOS (will do soon)
   {
     return res;
   }
@@ -94,7 +94,7 @@ class PlatformUtilNative
         }
     ')
   #end
-  static function getWindowsBackwardNative(res:Int = 0) // Only works on windows, otherwise returns 0!
+  public static function getWindowsBackwardNative(res:Int = 0) // Only works on windows, otherwise returns 0!
   {
     return res;
   }
@@ -107,7 +107,7 @@ class PlatformUtilNative
         SystemParametersInfo(SPI_SETDESKWALLPAPER, 0, (PVOID)p.c_str(), SPIF_UPDATEINIFILE);
     ')
   #end
-  static function updateWallpaperNative()
+  public static function updateWallpaperNative()
   { // Only works on windows, otherwise returns 0!
     return null;
   }
@@ -122,7 +122,7 @@ class PlatformUtilNative
 		return false;
 	')
   #end
-  static function detectWineNative():Bool
+  public static function detectWineNative():Bool
   {
     return false;
   }
@@ -162,7 +162,7 @@ class PlatformUtilNative
 	')
   #end
   @:noCompletion
-  static function getArchNative():String
+  public static function getArchNative():String
   {
     return null;
   }

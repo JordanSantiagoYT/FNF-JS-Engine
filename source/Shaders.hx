@@ -1483,16 +1483,10 @@ class BlockedGlitchEffect
   public var shader(default, null):BlockedGlitchShader = new BlockedGlitchShader();
 
   public var time(default, set):Float = 0;
-  public var resolution(default, set):Float = 0;
-  public var colorMultiplier(default, set):Float = 0;
-  public var hasColorTransform(default, set):Bool = false;
 
-  public function new(res:Float, time:Float, colorMultiplier:Float, colorTransform:Bool):Void
+  public function new(time:Float):Void
   {
     set_time(time);
-    set_resolution(res);
-    set_colorMultiplier(colorMultiplier);
-    set_hasColorTransform(colorTransform);
     if (PlayState.instance != null) PlayState.instance.shaderUpdates.push(update);
   }
 
@@ -1500,26 +1494,6 @@ class BlockedGlitchEffect
   {
     if (shader.time.value == null) shader.time.value = [time];
     shader.time.value[0] += elapsed;
-  }
-
-  public function set_resolution(v:Float):Float
-  {
-    resolution = v;
-    shader.screenSize.value = [resolution, resolution];
-    return this.resolution;
-  }
-
-  function set_hasColorTransform(value:Bool):Bool
-  {
-    this.hasColorTransform = value;
-    shader.hasColorTransform.value = [hasColorTransform];
-    return hasColorTransform;
-  }
-
-  function set_colorMultiplier(value:Float):Float
-  {
-    this.colorMultiplier = value;
-    return this.colorMultiplier;
   }
 
   function set_time(value:Float):Float
@@ -1539,9 +1513,6 @@ class BlockedGlitchShader extends FlxShader
     // ---- gllock required fields -----------------------------------------------------------------------------------------
     #define RATE 0.75
     uniform float time;
-    uniform float end;
-    uniform sampler2D imageData;
-    uniform vec2 screenSize;
     // ---------------------------------------------------------------------------------------------------------------------
 
     float rand(vec2 co){
