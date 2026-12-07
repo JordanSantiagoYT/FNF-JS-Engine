@@ -2394,7 +2394,38 @@ class ChartingState extends MusicBeatState
         case 'Must hit section':
           _song.notes[curSec].mustHitSection = check.checked;
 
-          // updateGrid(); No need to update the grid if there's literally nothing to change
+          // one cool optimization for this: we can just swap every note's mustPress!
+          for (note in curRenderedNotes.members)
+          {
+            if (note == null) continue;
+            note.mustPress = !note.mustPress;
+          }
+
+          //however for the next section, we need to swap their positions accordingly!
+          if (curSec + 1 < _song.notes.length)
+          {
+            final nextSection = _song.notes[curSec + 1];
+            final differentSections:Bool = _song.notes[curSec].mustHitSection != nextSection.mustHitSection;
+
+            for (note in nextRenderedNotes.members)
+            {
+                if (note == null || note.noteData < 0) continue;
+
+                var daNoteInfo:Int = note.noteData;
+                if (note.mustPress != nextSection.mustHitSection)
+                    daNoteInfo += 4;
+
+                note.x = (daNoteInfo + 1) * GRID_SIZE;
+
+                if (differentSections)
+                    note.x += (daNoteInfo > 3 ? -4 : 4) * GRID_SIZE;
+
+                //Since we're only moving the notes, the sustain can be moved without having to rebuild it.
+                final sustain = susMap.get(note);
+                if (sustain != null)
+                    sustain.x = note.x + (GRID_SIZE * 0.5) - 4;
+            }
+          }
           updateHeads();
 
         case 'GF section':
