@@ -14,8 +14,6 @@ class CoolUtil
 	public static var defaultDifficultiesFull:Array<String> = ['Easy', 'Normal', 'Hard', 'Erect', 'Nightmare'];
 	public static var defaultDifficulty:String = 'Normal'; // The chart that has no suffix and starting difficulty on Freeplay/Story Mode
 
-	public static var defaultDifficultyThings:Array<String> = ['Normal', 'normal'];
-
 	public static var difficulties:Array<String> = [];
 
 	public static var currentDifficulty:String = 'Normal';
