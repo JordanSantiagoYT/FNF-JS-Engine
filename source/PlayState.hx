@@ -5833,13 +5833,6 @@ class PlayState extends MusicBeatState
 
 	private function initRender(renderPath:String = "assets/gameRenders/", ?prefixName:String = null):Void
 	{
-		#if windows
-		if (!FileSystem.exists('ffmpeg.exe'))
-		{
-		  trace("\"FFmpeg\" not found! (Is it in the same folder as JSEngine?)");
-		  return;
-		}
-		#end
 		// Maybe check if it isn't an directory?
 		if (prefixName == null)
 		  prefixName = Paths.formatToSongPath(SONG.song);
@@ -5860,8 +5853,6 @@ class PlayState extends MusicBeatState
 		  FileSystem.deleteFile(renderPath);
 		  FileSystem.createDirectory(renderPath);
 		}
-
-		ffmpegExists = true;
 
 		var fileName = '$renderPath$prefixName';
 		if (FileSystem.exists(fileName + '.mp4'))
@@ -5893,11 +5884,13 @@ class PlayState extends MusicBeatState
 			fileName + '.mp4'
 		  ]);
 		  FlxG.autoPause = false;
+		  ffmpegExists = true;
 		}
 		catch (e:Dynamic)
 		{
-		  trace("Error initializing FFmpeg process: " + e);
-		  process = null;
+		  	trace("Error initializing FFmpeg process: " + e);
+		  	ffmpegExists = false;
+        	process = null;
 		}
 	}
 
@@ -5906,10 +5899,11 @@ class PlayState extends MusicBeatState
 	private function pipeFrame():Void
 	{
 		if (!ffmpegExists || process == null)
-		return;
+			return;
 
-		img = lime.app.Application.current.window.readPixels(new lime.math.Rectangle(FlxG.scaleMode.offset.x, FlxG.scaleMode.offset.y, FlxG.scaleMode.gameSize.x, FlxG.scaleMode.gameSize.y));
-		bytes = img.getPixels(new lime.math.Rectangle(0, 0, img.width, img.height));
+		var img = lime.app.Application.current.window.readPixels(new lime.math.Rectangle(FlxG.scaleMode.offset.x, FlxG.scaleMode.offset.y, FlxG.scaleMode.gameSize.x, FlxG.scaleMode.gameSize.y));
+
+		var bytes = img.getPixels(new lime.math.Rectangle(0, 0, img.width, img.height));
 		process.stdin.writeBytes(bytes, 0, bytes.length);
 	}
 
@@ -5925,5 +5919,3 @@ class PlayState extends MusicBeatState
 		FlxG.autoPause = ClientPrefs.autoPause;
 	}
 }
-
-
