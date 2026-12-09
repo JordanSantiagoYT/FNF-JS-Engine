@@ -78,8 +78,8 @@ class RenderingDoneSubState extends MusicBeatSubstate {
 
 	override function update(elapsed:Float) {
 		super.update(elapsed);
-		checker.x += 0.45 / (ClientPrefs.framerate / 60);
-		checker.y += (0.16 / (ClientPrefs.framerate / 60));
+		checker.x += 0.45 * (elapsed * 60);
+		checker.y += 0.16 * (elapsed * 60);
 
 		if (controls.ACCEPT) {
 			FlxTween.tween(background, {alpha: 0}, 0.4, {ease: FlxEase.quartInOut});
