@@ -60,6 +60,7 @@ class ClientPrefs { //default settings if it can't find a save file containing y
 	public static var scoreZoom:Bool = true;
 	public static var healthBarAlpha:Float = 1;
 	public static var showFPS:Bool = true;
+	public static var fpsOutline:Bool = false;
 	public static var fpsRate:Int = 1;
 	public static var botTxtFade:Bool = true;
 	public static var pauseMusic:String = 'Tea Time';
@@ -82,6 +83,7 @@ class ClientPrefs { //default settings if it can't find a save file containing y
 	public static var noteSpawnTime:Float = 1;
 	public static var resolution:String = '1280x720';
 	public static var framerate:Int = 60;
+	public static var uncappedFPS:Bool = false;
 
 	//Optimization
 	public static var charsAndBG:Bool = true;
@@ -297,21 +299,21 @@ class ClientPrefs { //default settings if it can't find a save file containing y
 					var flxProp:Dynamic = Reflect.field(FlxG.save.data, field);
 					Reflect.setField(ClientPrefs, field, (flxProp != null ? flxProp : defaultValue));
 
-					if (field == "showFPS" && Main.fpsVar != null)
-						Main.fpsVar.visible = showFPS;
-
-					if (field == "framerate")
+					switch(field)
 					{
-						if (framerate > FlxG.drawFramerate)
-						{
-							FlxG.updateFramerate = framerate;
-							FlxG.drawFramerate = framerate;
-						}
-						else
-						{
+						case "showFPS":
+							if (Main.fpsVar != null) Main.fpsVar.visible = showFPS;
+						case "framerate":
 							FlxG.drawFramerate = framerate;
 							FlxG.updateFramerate = framerate;
-						}
+						case "uncappedFPS":
+							var fps = (uncappedFPS ? 1000000 : framerate);
+							FlxG.drawFramerate = fps;
+							FlxG.updateFramerate = fps;
+						case "fpsOutline":
+							Main.fpsVar.applyOutline(fpsOutline);
+
+						default:
 					}
 				}
 			}

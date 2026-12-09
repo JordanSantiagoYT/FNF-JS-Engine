@@ -452,8 +452,8 @@ class PlayState extends MusicBeatState
 			{
 				//for some reason you have to do these separately, otherwise while rendering it doesnt do all the frames ?? im confused as hell
 				// well that seems bullshit
-				FlxG.updateFramerate = 1000;
-				FlxG.drawFramerate = 1000;
+				FlxG.updateFramerate = 1000000;
+				FlxG.drawFramerate = 1000000;
 			}
 			FlxG.fixedTimestep = true;
 			FlxG.animationTimeScale = ClientPrefs.framerate / targetFPS;
@@ -2765,6 +2765,16 @@ class PlayState extends MusicBeatState
 		}
 	}
 
+	//Helper function that determines the lerp factor of varius functions that are there, allowing it to remain consistent no matter the framerate.
+	//If no value is passed for elapsed, uses FlxG.elapsed instead.
+	inline function lerpFactor(dist:Float, ?elapsed:Float = -1.0):Float
+	{
+		if (elapsed < 0)
+			elapsed = FlxG.elapsed;
+
+		return FlxMath.bound(1 - Math.pow(1 - dist, elapsed * 60), 0, 1);
+	}
+
 	public var paused:Bool = false;
 	public var canReset:Bool = true;
 	var startedCountdown:Bool = false;
@@ -2846,12 +2856,12 @@ class PlayState extends MusicBeatState
 				health += elapsed / 2;
 				hitResetTimer -= elapsed * playbackRate;
 				if (hitResetTimer <= 0) notesBeingHit = false;
-				if (missResetTimer > 0) missResetTimer -= 0.01 / (ClientPrefs.framerate / 60) * playbackRate;
+				if (missResetTimer > 0) missResetTimer -= (0.01 * 60 * elapsed) * playbackRate;
 			}
 			if (notesBeingMissed && missResetTimer >= 0)
 			{
 				if (missResetTimer > 0.1) missResetTimer = 0.1;
-				health -= missResetTimer / (ClientPrefs.framerate / 60) * playbackRate;
+				health -= missResetTimer * 60 * elapsed * playbackRate;
 				missResetTimer -= elapsed * playbackRate;
 				if (missResetTimer <= 0) notesBeingMissed = false;
 			}
@@ -2906,6 +2916,9 @@ class PlayState extends MusicBeatState
 			}
 		}
 
+		//fixes jittering at lower framerates
+		camGame.followLerp = 60 / FlxG.updateFramerate;
+
 		if (scoreTxtUpdateFrame > 0) scoreTxtUpdateFrame = 0;
 		if (popUpsFrame > 0) popUpsFrame = 0;
 		if (missRecalcsPerFrame > 0) missRecalcsPerFrame = 0;
@@ -2917,7 +2930,7 @@ class PlayState extends MusicBeatState
 
 		if (lerpingScore) updateScore();
 		if (shownScore != songScore && ClientPrefs.scoreStyle == 'JS Engine' && Math.abs(shownScore - songScore) >= 10) {
-			shownScore = FlxMath.lerp(shownScore, songScore, 0.2 / ((!ffmpegMode ? ClientPrefs.framerate : targetFPS) / 60));
+			shownScore = FlxMath.lerp(shownScore, songScore, lerpFactor(0.2));
 			lerpingScore = true; // Indicate that lerping is in progress
 		} else {
 			shownScore = songScore;
@@ -2925,8 +2938,8 @@ class PlayState extends MusicBeatState
 			updateScore(); //Update scoreTxt one last time
 		}
 
-		if (!opponentChart) displayedHealth = ClientPrefs.smoothHealth ? FlxMath.lerp(displayedHealth, health, 0.1 / ((!ffmpegMode ? ClientPrefs.framerate : targetFPS) / 60)) : health;
-		else displayedHealth = ClientPrefs.smoothHealth ? FlxMath.lerp(displayedHealth, maxHealth - health, 0.1 / ((!ffmpegMode ? ClientPrefs.framerate : targetFPS) / 60)) : maxHealth - health;
+		if (!opponentChart) displayedHealth = ClientPrefs.smoothHealth ? FlxMath.lerp(displayedHealth, health, lerpFactor(0.1)) : health;
+		else displayedHealth = ClientPrefs.smoothHealth ? FlxMath.lerp(displayedHealth, maxHealth - health, lerpFactor(0.1)) : maxHealth - health;
 
 		setOnLuas('curDecStep', curDecStep);
 		setOnLuas('curDecBeat', curDecBeat);
@@ -3244,7 +3257,7 @@ class PlayState extends MusicBeatState
 					Std.int(FlxMath.lerp(i.frameHeight, i.height, CoolUtil.boundTo(1 - (elapsed * 30 * playbackRate), 0, 1))));
 
 			case 'Strident Crisis':
-				iconSizeResetTime = Math.max(0, iconSizeResetTime - elapsed);
+				iconSizeResetTime = Math.max(0, iconSizeResetTime - (elapsed * playbackRate));
 				var iconLerp = FlxEase.quartIn(iconSizeResetTime / 0.5);
 
 				for (i in [iconP1, iconP2])
@@ -3252,7 +3265,7 @@ class PlayState extends MusicBeatState
 					Std.int(FlxMath.lerp(i.frameHeight, i.height, iconLerp)));
 
 			case 'Dave and Bambi':
-				iconSizeResetTime = Math.max(0, iconSizeResetTime - elapsed / playbackRate);
+				iconSizeResetTime = Math.max(0, iconSizeResetTime - (elapsed * playbackRate));
 				var iconLerp = FlxEase.quartIn(iconSizeResetTime / 0.8);
 
 				for (i in [iconP1, iconP2])
@@ -5335,8 +5348,9 @@ class PlayState extends MusicBeatState
 				FlxG.animationTimeScale = 1;
 			}
 			if(unlockFPS) {
-				FlxG.drawFramerate = ClientPrefs.framerate;
-				FlxG.updateFramerate = ClientPrefs.framerate;
+				var fps = (ClientPrefs.uncappedFPS ? 1000000 : ClientPrefs.framerate);
+				FlxG.drawFramerate = fps;
+				FlxG.updateFramerate = fps;
 			}
 		}
 
@@ -5913,7 +5927,6 @@ class PlayState extends MusicBeatState
 			return;
 
 		process?.stdin?.close();
-
 		process?.close();
 
 		FlxG.autoPause = ClientPrefs.autoPause;

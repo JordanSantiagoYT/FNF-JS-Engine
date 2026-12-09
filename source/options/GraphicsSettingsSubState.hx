@@ -84,7 +84,6 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
     option.onChange = onChangeResolution;
     #end
 
-    // Apparently other framerates isn't correctly supported on Browser? Probably it has some V-Sync shit enabled by default, idk
     final option:Option = new Option('Framerate', "Pretty self explanatory, isn't it?", 'framerate', 'int', 60);
     addOption(option);
 
@@ -93,6 +92,11 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
     option.maxValue = 1000;
     option.displayFormat = '%v FPS';
     option.onChange = onChangeFramerate;
+
+    final option:Option = new Option('Uncapped Framerate', 'If checked, the game runs as fast as your PC can go. Ignores the Framerate option.',
+      'uncappedFPS', 'bool', false);
+    option.onChange = onChangeFramerate;
+    addOption(option);
 
     cameras = [FlxG.cameras.list[FlxG.cameras.list.length - 1]];
 
@@ -120,15 +124,9 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 
   function onChangeFramerate()
   {
-    if (ClientPrefs.framerate > FlxG.drawFramerate)
-    {
-      FlxG.updateFramerate = ClientPrefs.framerate;
-      FlxG.drawFramerate = ClientPrefs.framerate;
-    } else
-    {
-      FlxG.drawFramerate = ClientPrefs.framerate;
-      FlxG.updateFramerate = ClientPrefs.framerate;
-    }
+    var fps = (ClientPrefs.uncappedFPS ? 1000000 : ClientPrefs.framerate); //i mean hey, you're not realistically gonna see someone getting 1 million FPS. This is basically the int equivalent of infinite
+    FlxG.updateFramerate = fps;
+    FlxG.drawFramerate = fps;
   }
 
   function onChangeResolution()
