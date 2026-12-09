@@ -505,7 +505,18 @@ class CoolUtil
 			return false;
 		}
 
-		return ShaderUtil.addToCamera(resolveCamera(cam, 'addShader'), cast shaderObj);
+		if (ShaderUtil.isCameraAlias(cam))
+			return ShaderUtil.addToCamera(ShaderUtil.getCamera(cam), cast shaderObj);
+
+		final target:Dynamic = resolveShaderTarget(cam);
+		if (!Std.isOfType(target, FlxSprite))
+		{
+			trace('[addShader] "$cam" is not a camera alias or a sprite, ignoring');
+			return false;
+		}
+
+		(cast target : FlxSprite).shader = cast shaderObj;
+		return true;
 	}
 
 	// shared by add + clear so unknown names behave the same way in both

@@ -289,8 +289,6 @@ class PlayState extends MusicBeatState
 	public var camGame:FlxCamera;
 	public var camOther:FlxCamera;
 	public var cameraSpeed:Float = 1;
-	var hitsoundImage:FlxSprite;
-	var hitsoundImageToLoad:String;
 
 	//ok moxie this doesn't cause memory leaks
 	public var scoreTxtUpdateFrame:Int = 0;
@@ -462,11 +460,6 @@ class PlayState extends MusicBeatState
 		}
 
 		if (noteLimit == 0) noteLimit = 2147483647;
-
-		if (FileSystem.exists(Paths.getSharedPath('sounds/hitsounds/' + ClientPrefs.hitsoundType.toLowerCase() + '.txt')))
-			hitsoundImageToLoad = File.getContent(Paths.getSharedPath('sounds/hitsounds/' + ClientPrefs.hitsoundType.toLowerCase() + '.txt'));
-		else if (FileSystem.exists(Paths.modFolders('sounds/hitsounds/' + ClientPrefs.hitsoundType.toLowerCase() + '.txt')))
-			hitsoundImageToLoad = File.getContent(Paths.modFolders('sounds/hitsounds/' + ClientPrefs.hitsoundType.toLowerCase() + '.txt'));
 
 		inline cpp.vm.Gc.enable(ClientPrefs.enableGC || ffmpegMode && !ClientPrefs.noRenderGC); //lagspike prevention
 		inline Paths.clearStoredMemory();
@@ -4276,16 +4269,15 @@ class PlayState extends MusicBeatState
 		}
 	}
 
-	public function KillNotes() {
-		for (group in [notes, sustainNotes]){
-			if (group != null){
-				while (group.length > 0) {
-					group.remove(group.members[0], true);
-				}
-			}
+	public function KillNotes()
+	{
+		for (group in [notes, sustainNotes])
+		{
+			if (group == null) continue;
+			for (note in group.members)
+				if (note != null) note.destroy();
+			group.clear();
 		}
-		//unspawnNotes = [];
-		//eventNotes = [];
 	}
 
 	public function restartSong(noTrans:Bool = true)
@@ -4928,25 +4920,6 @@ class PlayState extends MusicBeatState
 			{
 				hitsound.play(true);
 				hitsound.pitch = playbackRate;
-				if (FileSystem.exists('assets/shared/images/' + hitsoundImageToLoad + '.png') || FileSystem.exists(Paths.modFolders('images/' + hitsoundImageToLoad + '.png')) && hitImagesFrame < 4)
-				{
-					hitImagesFrame++;
-					hitsoundImage = new FlxSprite().loadGraphic(Paths.image(hitsoundImageToLoad));
-					hitsoundImage.antialiasing = ClientPrefs.globalAntialiasing;
-					hitsoundImage.scrollFactor.set();
-					hitsoundImage.setGraphicSize(Std.int(hitsoundImage.width / FlxG.camera.zoom));
-					hitsoundImage.updateHitbox();
-					hitsoundImage.screenCenter();
-					hitsoundImage.alpha = 1;
-					hitsoundImage.cameras = [camGame];
-					add(hitsoundImage);
-					FlxTween.tween(hitsoundImage, {alpha: 0}, 1 / (SONG.bpm/100) / playbackRate, {
-						onComplete: function(tween:FlxTween)
-						{
-							hitsoundImage.destroy();
-						}
-					});
-				}
 			}
 
 			if(!note.hitCausesMiss) {
@@ -5362,6 +5335,7 @@ class PlayState extends MusicBeatState
 		Paths.splashAnimCountMap.clear();
 		Note.globalRgbShaders = [];
 		backend.NoteTypesConfig.clearNoteTypesData();
+		instance = null;
 
 		super.destroy();
 	}
@@ -5908,17 +5882,14 @@ class PlayState extends MusicBeatState
 		}
 	}
 
-	var img = null;
-	var bytes = null;
 	private function pipeFrame():Void
 	{
 		if (!ffmpegExists || process == null)
 			return;
 
-		var img = lime.app.Application.current.window.readPixels(new lime.math.Rectangle(FlxG.scaleMode.offset.x, FlxG.scaleMode.offset.y, FlxG.scaleMode.gameSize.x, FlxG.scaleMode.gameSize.y));
-
-		var bytes = img.getPixels(new lime.math.Rectangle(0, 0, img.width, img.height));
-		process.stdin.writeBytes(bytes, 0, bytes.length);
+		final image = lime.app.Application.current.window.readPixels(new lime.math.Rectangle(FlxG.scaleMode.offset.x, FlxG.scaleMode.offset.y, FlxG.scaleMode.gameSize.x, FlxG.scaleMode.gameSize.y));
+		final data = image.buffer.data.buffer;
+		process.stdin.writeBytes(data, 0, data.length);
 	}
 
 	public static function stopRender():Void
