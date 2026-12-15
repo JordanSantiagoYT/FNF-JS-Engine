@@ -189,7 +189,7 @@ class Paths
     for (key in currentTrackedAssets.keys())
     {
       // if it is not currently contained within the used local assets
-      if (!localTrackedAssets.contains(key) && !dumpExclusions.contains(key))
+      if (!localTrackedAssets.exists(key) && !dumpExclusions.contains(key))
       {
         destroyGraphic(currentTrackedAssets.get(key)); // get rid of the graphic
         currentTrackedAssets.remove(key); // and remove the key from local cache map
@@ -201,7 +201,7 @@ class Paths
   }
 
   // define the locally tracked assets
-  public static var localTrackedAssets:Array<String> = [];
+  public static var localTrackedAssets:Map<String, Bool> = [];
 
   @:access(flixel.system.frontEnds.BitmapFrontEnd._cache)
   public static function clearStoredMemory(?cleanUnused:Bool = false)
@@ -214,7 +214,7 @@ class Paths
     // clear all sounds that are cached
     for (key in currentTrackedSounds.keys())
     {
-      if (!localTrackedAssets.contains(key) && !dumpExclusions.contains(key) && key != null)
+      if (!localTrackedAssets.exists(key) && !dumpExclusions.contains(key) && key != null)
       {
         // trace('test: ' + dumpExclusions, key);
         Assets.cache.clear(key);
@@ -520,7 +520,7 @@ class Paths
 
     if (cached != null && !cached.isDestroyed)
     {
-      localTrackedAssets.push(key);
+      localTrackedAssets.set(key, true);
       return cached;
     }
 
@@ -567,7 +567,7 @@ class Paths
     graph.destroyOnNoUse = false;
 
     currentTrackedAssets.set(key, graph);
-    localTrackedAssets.push(key);
+    localTrackedAssets.set(key, true);
     return graph;
   }
 
@@ -785,7 +785,7 @@ class Paths
     file = modsSounds(path, key);
     if (currentTrackedSounds.exists(file))
     {
-      localTrackedAssets.push(file);
+      localTrackedAssets.set(key, true);
       return currentTrackedSounds.get(file);
     }
 	else if (FileSystem.exists(file))
@@ -818,7 +818,7 @@ class Paths
       if (path == 'songs') gottenPath = 'songs:' + gottenPath;
       if (currentTrackedSounds.exists(file))
       {
-        localTrackedAssets.push(file);
+        localTrackedAssets.set(key, true);
         return currentTrackedSounds.get(file);
       } else if (OpenFlAssets.exists(gottenPath, SOUND))
       {
@@ -832,7 +832,7 @@ class Paths
 
     if (sound != null)
     {
-      localTrackedAssets.push(file);
+      localTrackedAssets.set(key, true);
       currentTrackedSounds.set(file, sound);
       return sound;
     }

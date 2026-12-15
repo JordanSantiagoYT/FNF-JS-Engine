@@ -90,6 +90,8 @@ class Note extends FlxSprite
 	public var ignoreNote:Bool = false;
 	public var hitByOpponent:Bool = false; //For Opponent notes
 
+	public var pendingKill:Bool = false; //Replaces an array.contains() scan per note per frame.
+
 	public var blockHit:Bool = false; // only works for player
 
 	public var noteDensity:Float = 1;
@@ -603,8 +605,11 @@ class Note extends FlxSprite
 		var ns = chartNoteData.noteskin ?? "";
 		var tx = chartNoteData.texture ?? "";
 
-		wasGoodHit = hitByOpponent = tooLate = canBeHit = false; // Don't make an update call of this for the note group
+		wasGoodHit = hitByOpponent = tooLate = canBeHit = pendingKill = false; // Don't make an update call of this for the note group
 
+		rating = 'unknown';
+		ratingMod = 0;
+		
 		if (ns.length > 0 && 'noteskins/' + ns != texture) {
 			texture = 'noteskins/' + ns;
 			useRGBShader = false;

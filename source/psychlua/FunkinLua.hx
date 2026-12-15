@@ -1039,10 +1039,14 @@ class FunkinLua {
 								if(myOptions.onStart != null) PlayState.instance.callOnLuas(myOptions.onStart, [originalTag, vars]);
 							},
 							onComplete: function(twn:FlxTween) {
-								if(twn.type == FlxTweenType.ONESHOT || twn.type == FlxTweenType.BACKWARD) variables.remove(tag);
+								if((twn.type == FlxTweenType.ONESHOT || twn.type == FlxTweenType.BACKWARD) && game.variables.get(tag) == twn) game.variables.remove(tag);
 								if(myOptions.onComplete != null) PlayState.instance.callOnLuas(myOptions.onComplete, [originalTag, vars]);
 							}
-						} : null));
+						} : {
+							onComplete: function(twn:FlxTween) {
+								if ((twn.type == FlxTweenType.ONESHOT || twn.type == FlxTweenType.BACKWARD) && game.variables.get(tag) == twn) game.variables.remove(tag);
+							}
+						}));
 						return tag;
 					}
 					else FlxTween.tween(penisExam, values, duration, myOptions != null ? {
@@ -1060,7 +1064,11 @@ class FunkinLua {
 						onComplete: function(twn:FlxTween) {
 							if(myOptions.onComplete != null) PlayState.instance.callOnLuas(myOptions.onComplete, [null, vars]);
 						}
-					} : null);
+					} : {
+						onComplete: function(twn:FlxTween) {
+							if ((twn.type == FlxTweenType.ONESHOT || twn.type == FlxTweenType.BACKWARD) && game.variables.get(tag) == twn) game.variables.remove(tag);
+						}
+					});
 				}
 				else LuaUtils.luaTrace('startTween: No values on 2nd argument!', false, false, FlxColor.RED);
 			}
@@ -3288,6 +3296,10 @@ class FunkinLua {
 		}
 	}
 
+	//Returns if the script has that function.
+	public function wants(func:String):Bool
+		return !closed && lua != null && !_missingCalls.exists(func);
+
 	public var lastCalledFunction:String = '';
 	public static var lastCalledScript:FunkinLua = null;
 	public function call(func:String, args:Array<Dynamic>):Dynamic {
@@ -3436,12 +3448,20 @@ class FunkinLua {
 		}
 
 		Lua.close(lua);
+		callbacks.clear();
+		_missingCalls.clear();
 		lua = null;
 		#if HSCRIPT_ALLOWED // TODO: make this not rely on Lua
 		if(hscript != null) hscript.interp = null;
 		hscript = null;
 		#end
 		#end
+	}
+
+	public static function clearStatics():Void
+	{
+		storedFilters.clear();
+		lastCalledScript = null;
 	}
 
 	public static inline function getInstance()

@@ -1947,7 +1947,7 @@ class PlayState extends MusicBeatState
 
 		scoreTxt.text = '${tempScore}\n';
 
-		callOnLuas('onUpdateScore', [miss]);
+		if (luaWants('onUpdateScore')) callOnLuas('onUpdateScore', [miss]);
 	}
 
 	function styleTimeTxt():Void
@@ -2589,13 +2589,13 @@ class PlayState extends MusicBeatState
 	}
 
 	function sortByTime(Obj1:Dynamic, Obj2:Dynamic):Int
-	{
-		return FlxSort.byValues(FlxSort.ASCENDING, Obj1.strumTime, Obj2.strumTime);
-	}
+	return FlxSort.byValues(FlxSort.ASCENDING, Obj1.strumTime, Obj2.strumTime);
 
-	function sortByShit(Obj1:Note, Obj2:Note):Int {
-		return FlxSort.byValues(FlxSort.ASCENDING, Obj1.strumTime, Obj2.strumTime);
-	}
+	static function sortByY(note1:Note, note2:Note):Int
+	return FlxSort.byValues(!ClientPrefs.downScroll ? FlxSort.DESCENDING : FlxSort.ASCENDING, note1.y, note2.y);
+
+	function sortPopups(Obj1:Popup, Obj2:Popup):Int
+	return FlxSort.byValues(FlxSort.ASCENDING, Obj1.popTime, Obj2.popTime);
 
 	public var skipArrowStartTween:Bool = false; //for lua
 	private function generateStaticArrows(player:Int):Void
@@ -2800,22 +2800,8 @@ class PlayState extends MusicBeatState
 	override public function update(elapsed:Float)
 	{
 		grpCrossFade.update(elapsed);
-		grpCrossFade.forEachDead(function(img:CrossFade)
-		{
-			grpCrossFade.remove(img, true);
-		});
-
 		grpGFCrossFade.update(elapsed);
-		grpGFCrossFade.forEachDead(function(img:CrossFade)
-		{
-			grpGFCrossFade.remove(img, true);
-		});
-
 		grpBFCrossFade.update(elapsed);
-		grpBFCrossFade.forEachDead(function(img:CrossFade)
-		{
-			grpBFCrossFade.remove(img, true);
-		});
 
 		if (ffmpegMode) elapsed = 1 / ClientPrefs.targetFPS;
 		if (screenshader.enabled)
@@ -2889,7 +2875,7 @@ class PlayState extends MusicBeatState
 		energyTxt.text = (botEnergy < 2 ? FlxMath.roundDecimal(botEnergy * 50, 0) + '%' : 'Full');
 		energyTxt.y = (FlxG.height / 1.3) - (botEnergy * 50 * 4);
 
-		callOnLuas('onUpdate', [elapsed]);
+		if (luaWants('onUpdate')) callOnLuas('onUpdate', [elapsed]);
 		super.update(elapsed);
 
 		if (tankmanAscend && curStep > 895 && curStep < 1151) camGame.zoom = 0.8;
@@ -2915,7 +2901,7 @@ class PlayState extends MusicBeatState
 		if (scoreTxtUpdateFrame > 0) scoreTxtUpdateFrame = 0;
 		if (popUpsFrame > 0) popUpsFrame = 0;
 		if (missRecalcsPerFrame > 0) missRecalcsPerFrame = 0;
-		strumsHit = [for (i in 0...strumsHit.length) false];
+		for (i in 0...strumsHit.length) strumsHit[i] = false;
 		for (i in 0...splashesPerFrame.length)
 			if (splashesPerFrame[i] > 0) splashesPerFrame[i] = 0;
 
@@ -2945,7 +2931,7 @@ class PlayState extends MusicBeatState
 
 		if (controls.PAUSE && startedCountdown && canPause && !heyStopTrying)
 		{
-			final ret:Dynamic = callOnLuas('onPause', [], false);
+			final ret:Dynamic = callOnLuas('onPause', null, false);
 			if(ret != FunkinLua.Function_Stop)
 				openPauseMenu();
 		}
@@ -3117,10 +3103,10 @@ class PlayState extends MusicBeatState
 				amountOfRenderedNotes = 0;
 				notes.forEach(updateNote);
 				if (notes.length > 1)
-					notes.sort(FlxSort.byY, ClientPrefs.downScroll ? FlxSort.ASCENDING : FlxSort.DESCENDING);
+					notes.members.sort(sortByY);
 				sustainNotes.forEach(updateNote);
 				if (sustainNotes.length > 1)
-					sustainNotes.sort(FlxSort.byY, ClientPrefs.downScroll ? FlxSort.ASCENDING : FlxSort.DESCENDING);
+					sustainNotes.members.sort(sortByY);
 			}
 
 			destroyNotes();
@@ -3185,7 +3171,7 @@ class PlayState extends MusicBeatState
 		setOnLuas('cameraX', camFollowPos.x);
 		setOnLuas('cameraY', camFollowPos.y);
 		setOnLuas('botPlay', cpuControlled);
-		callOnLuas('onUpdatePost', [elapsed]);
+		if (luaWants('onUpdatePost')) callOnLuas('onUpdatePost', [elapsed]);
 
 		if (shaderUpdates.length > 0)
 			for (i in shaderUpdates){
@@ -3367,7 +3353,7 @@ class PlayState extends MusicBeatState
 	function doDeathCheck(?skipHealthCheck:Bool = false) {
 		if ((skipHealthCheck || health <= 0) && !practiceMode && !isDead)
 		{
-			final ret:Dynamic = callOnLuas('onGameOver', [], false);
+			final ret:Dynamic = callOnLuas('onGameOver', null, false);
 			stagesFunc(function(stage:BaseStage) stage.onGameOver());
 			if(ret != FunkinLua.Function_Stop) {
 				boyfriend.stunned = true;
@@ -4177,7 +4163,7 @@ class PlayState extends MusicBeatState
 		checkForAchievement([weekNoMiss, 'ur_bad', 'ur_good', 'hype', 'two_keys', 'toastie', 'debugger']);
 		#end
 
-		final ret:Dynamic = callOnLuas('onEndSong', [], true);
+		final ret:Dynamic = callOnLuas('onEndSong', null, true);
 		if(ret != FunkinLua.Function_Stop && !transitioning) {
 			if (!cpuControlled && !playerIsCheating && ClientPrefs.safeFrames <= 10)
 			{
@@ -4400,12 +4386,12 @@ class PlayState extends MusicBeatState
 		{
 			if (!ClientPrefs.comboStacking) while (popUpGroup.members.length > 0)
 			{
-				var spr = popUpGroup.members[0];
-				if (spr == null) continue;
-
-				FlxTween.cancelTweensOf(spr);
-				popUpGroup.remove(spr, true);
-				spr.kill();
+				for (spr in popUpGroup.members)
+				{
+					if (spr == null || !spr.exists) continue;
+					FlxTween.cancelTweensOf(spr);
+					spr.kill();
+				}
 			}
 
 			if (showRating && ClientPrefs.ratingPopups && !ClientPrefs.simplePopups) {
@@ -4420,7 +4406,8 @@ class PlayState extends MusicBeatState
 				var tempCombo:Float = (combo > 0 ? combo : -combo);
 				var tempComboAlt:Float = tempCombo;
 
-				separatedScore = [];
+				while (separatedScore.length > 0) separatedScore.pop();
+
 				while(tempCombo >= 10)
 				{
 					separatedScore.unshift(Math.ffloor(tempCombo / 10) % 10);
@@ -4459,11 +4446,7 @@ class PlayState extends MusicBeatState
 					playbackRate: playbackRate
 				});
 			}
-			if (ClientPrefs.ratingPopups && !ClientPrefs.simplePopups) popUpGroup.sort((o, a, b) ->
-				{
-					return FlxSort.byValues(FlxSort.ASCENDING, a.popTime, b.popTime);
-				}
-			);
+			if (ClientPrefs.ratingPopups && !ClientPrefs.simplePopups) popUpGroup.members.sort(sortPopups);
 		}
 	}
 
@@ -4829,9 +4812,8 @@ class PlayState extends MusicBeatState
 	var spawnedNote:Note;
 	function spawnNotes()
 	{
-		if (unspawnNotes[notesAddedCount] != null)
+		if (notesAddedCount < unspawnNotes.length)
 		{
-			//notesAddedCount = 0;
 			NOTE_SPAWN_TIME = (ClientPrefs.dynamicSpawnTime ? (1600 / songSpeed) : 1600 * ClientPrefs.noteSpawnTime);
 			targetNote = unspawnNotes[notesAddedCount];
 			limitNC = (notes.countLiving() + sustainNotes.countLiving());
@@ -4842,7 +4824,7 @@ class PlayState extends MusicBeatState
 					targetNote.wasHit = true;
 					targetNote.mustPress ? goodNoteHit(null, targetNote) : opponentNoteHit(null, targetNote);
 					notesAddedCount++;
-					if (unspawnNotes[notesAddedCount+1] != null) targetNote = unspawnNotes[notesAddedCount];
+					if (unspawnNotes[notesAddedCount] != null) targetNote = unspawnNotes[notesAddedCount];
 					else break;
 					skippedCount++;
 					if (skippedCount > maxSkipped) maxSkipped = skippedCount;
@@ -4854,9 +4836,9 @@ class PlayState extends MusicBeatState
 					spawnedNote = (targetNote.isSustainNote ? sustainNotes : notes).recycle(Note);
 					spawnedNote.setupNoteData(targetNote);
 
-					if (!ClientPrefs.noSpawnFunc) callOnLuas('onSpawnNote', [(!spawnedNote.isSustainNote ? notes.members.indexOf(spawnedNote) : sustainNotes.members.indexOf(spawnedNote)), targetNote.noteData, targetNote.noteType, targetNote.isSustainNote]);
+					if (!ClientPrefs.noSpawnFunc && luaWants('onSpawnNote')) callOnLuas('onSpawnNote', [(!spawnedNote.isSustainNote ? notes.members.indexOf(spawnedNote) : sustainNotes.members.indexOf(spawnedNote)), targetNote.noteData, targetNote.noteType, targetNote.isSustainNote]);
 					notesAddedCount++; limitNC++;
-					if (unspawnNotes[notesAddedCount+1] != null) targetNote = unspawnNotes[notesAddedCount];
+					if (unspawnNotes[notesAddedCount] != null) targetNote = unspawnNotes[notesAddedCount];
 					else break;
 				}
 			}
@@ -4977,28 +4959,18 @@ class PlayState extends MusicBeatState
 								}
 							case 'Cross Fade': // CF note
 								if (ClientPrefs.crossFadeMode != 'Off')
-								{
-									new CrossFade(boyfriend, grpBFCrossFade, false);
-								}
+									spawnCrossFade(grpBFCrossFade, boyfriend, false);
 							case 'GF Cross Fade': // GFCF note
 								if (ClientPrefs.crossFadeMode != 'Off')
-								{
-									new CrossFade(gf, grpGFCrossFade, false);
-								}
+									spawnCrossFade(grpGFCrossFade, gf, false);
 						}
 					}
 				}
 
 				var curSection:Int = Math.floor(curStep / 16);
-				if (SONG.notes[curSection] != null)
+				if (SONG.notes[curSection] != null && SONG.notes[curSection].crossFade && ClientPrefs.crossFadeMode != 'Off')
 				{
-					if (SONG.notes[curSection].crossFade)
-					{
-						if (ClientPrefs.crossFadeMode != 'Off')
-						{
-							new CrossFade(boyfriend, grpBFCrossFade, false);
-						}
-					}
+					spawnCrossFade(grpBFCrossFade, boyfriend, false);
 				}
 
 				if((cpuControlled || usingBotEnergy && strumsHeld[note.noteData]) && ClientPrefs.botLightStrum && !strumsHit[(note.noteData % 4) + 4]) {
@@ -5047,7 +5019,9 @@ class PlayState extends MusicBeatState
 
 			if (!ClientPrefs.noHitFuncs)
 			{
-				callOnLuas((oppTrigger ? 'opponentNoteHit' : 'goodNoteHit'), [(note.isSustainNote ? sustainNotes : notes).members.indexOf(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
+				var func = (oppTrigger ? 'opponentNoteHit' : 'goodNoteHit');
+
+				if (luaWants(func)) callOnLuas(func, [(note.isSustainNote ? sustainNotes : notes).members.indexOf(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
 				stagesFunc(function(stage:BaseStage) (oppTrigger ? stage.opponentNoteHit(note) : stage.goodNoteHit(note)));
 			}
 
@@ -5123,17 +5097,17 @@ class PlayState extends MusicBeatState
 				if (ClientPrefs.crossFadeMode != 'Off') {
 					if (SONG.notes[curSection] != null && SONG.notes[curSection].crossFade)
 					{
-						new CrossFade(dad, grpCrossFade);
+						spawnCrossFade(grpCrossFade, dad);
 					}
 
 					if (daNote.noteType == 'Cross Fade')
 					{
-						new CrossFade(dad, grpCrossFade);
+						spawnCrossFade(grpCrossFade, dad);
 					}
 
 					if (daNote.noteType == 'GF Cross Fade')
 					{
-						new CrossFade(gf, grpGFCrossFade, false);
+						spawnCrossFade(grpGFCrossFade, gf, false);
 					}
 				}
 				oppChar = !daNote.gfNote ? !opponentChart ? dad : boyfriend : gf;
@@ -5185,7 +5159,9 @@ class PlayState extends MusicBeatState
 
 			if (!ClientPrefs.noHitFuncs)
 			{
-				callOnLuas((!opponentChart ? 'opponentNoteHit' : 'goodNoteHit'), [(daNote.isSustainNote ? sustainNotes : notes).members.indexOf(daNote), Math.abs(daNote.noteData), daNote.noteType, daNote.isSustainNote]);
+				var func = (!opponentChart ? 'opponentNoteHit' : 'goodNoteHit');
+
+				if (luaWants(func)) callOnLuas(func, [(daNote.isSustainNote ? sustainNotes : notes).members.indexOf(daNote), Math.abs(daNote.noteData), daNote.noteType, daNote.isSustainNote]);
 				stagesFunc(function(stage:BaseStage) (!opponentChart ? stage.opponentNoteHit(daNote) : stage.goodNoteHit(daNote)));
 			}
 
@@ -5252,21 +5228,24 @@ class PlayState extends MusicBeatState
 	}
 
 	public function invalidateNote(note:Note):Void {
-		if (!killNotes.contains(note))
-			killNotes.push(note);
+		if (note == null || note.pendingKill) return;
+
+		note.pendingKill = true;
+		killNotes.push(note);
 	}
 
-	var noteKill:Note = null;
 	public function destroyNotes():Void
 	{
-		final iterator:Iterator<Note> = killNotes.iterator();
+		final killList:Array<Note> = killNotes;
 
-		while (iterator.hasNext())
+		while (killList.length > 0)
 		{
-			noteKill = iterator.next();
+			final noteKill:Note = killList.pop();
+			if (noteKill == null) continue;
+
 			noteKill.kill();
+			noteKill.pendingKill = false;
 		}
-		killNotes = [];
 	}
 
 	public function spawnNoteSplashOnNote(isDad:Bool, note:Note) {
@@ -5284,22 +5263,31 @@ class PlayState extends MusicBeatState
 		grpNoteSplashes.add(splash);
 	}
 
+	public static function spawnCrossFade(group:FlxTypedGroup<CrossFade>, character:Character, ?isDad:Bool = true):Void
+	{
+		if (group == null || character == null) return;
+		final fade:CrossFade = group.recycle(CrossFade);
+
+		// Characters that already draw a FlxTrail skip the effect. Drop the pooled
+		// instance again so it does not linger as a dead member.
+		if (!fade.setup(character, isDad))
+		{
+			group.remove(fade, true);
+			fade.destroy();
+		}
+	}
+
 	override function destroy() {
 		#if LUA_ALLOWED
 		for (lua in luaArray) {
-			lua.call('onDestroy', []);
+			lua.call('onDestroy', null);
 			lua.stop();
 		}
 		luaArray = [];
 		FunkinLua.customFunctions.clear();
 		FunkinLua.registeredFunctions.clear();
+		FunkinLua.clearStatics();
 		#end
-
-		/*
-		#if HSCRIPT_ALLOWED
-		if(FunkinLua.hscript != null) FunkinLua.hscript = null;
-		#end
-		*/
 
 		stagesFunc(function(stage:BaseStage) stage.destroy());
 
@@ -5326,6 +5314,27 @@ class PlayState extends MusicBeatState
 				FlxG.updateFramerate = fps;
 			}
 		}
+		CoolUtil.clearShaderTracking();
+
+		for (timer in [startTimer, finishTimer, gameOverTimer])
+			if (timer != null) timer.cancel();
+
+		for (sound in [intro3, intro2, intro1, introGo])
+			if (sound != null) sound.destroy();
+
+		modchartTweens.clear();
+		modchartTimers.clear();
+		modchartSounds.clear();
+		modchartTexts.clear();
+		modchartSprites.clear();
+		modchartSaves.clear();
+		boyfriendMap.clear();
+		dadMap.clear();
+		gfMap.clear();
+		npsMap.clear();
+		opNpsMap.clear();
+		killNotes = [];
+		shaderUpdates = [];
 
 		Paths.noteSkinFramesMap.clear();
 		Paths.noteSkinAnimsMap.clear();
@@ -5336,6 +5345,8 @@ class PlayState extends MusicBeatState
 		Note.globalRgbShaders = [];
 		backend.NoteTypesConfig.clearNoteTypesData();
 		instance = null;
+		variables.clear();
+		MusicBeatState.camBeat = null;
 
 		super.destroy();
 	}
@@ -5428,7 +5439,7 @@ class PlayState extends MusicBeatState
 		}
 
 		setOnLuas('curStep', curStep);
-		callOnLuas('onStepHit');
+		if (luaWants('onStepHit')) callOnLuas('onStepHit');
 	}
 
 	var lastBeatHit:Int = -1;
@@ -5463,7 +5474,7 @@ class PlayState extends MusicBeatState
 		lastBeatHit = curBeat;
 
 		setOnLuas('curBeat', curBeat); //DAWGG?????
-		callOnLuas('onBeatHit');
+		if (luaWants('onBeatHit')) callOnLuas('onBeatHit');
 	}
 	public function characterBopper(beat:Int):Void
 	{
@@ -5522,7 +5533,7 @@ class PlayState extends MusicBeatState
 		}
 
 		setOnLuas('curSection', curSection);
-		callOnLuas('onSectionHit');
+		if (luaWants('onSectionHit')) callOnLuas('onSectionHit');
 	}
 
 	public function bopIcons(?bopBF:Bool = false)
@@ -5655,12 +5666,15 @@ class PlayState extends MusicBeatState
 	}
 	#end
 
+	static final noArgs:Array<Dynamic> = [];
+	static final noExclusions:Array<String> = [];
+
 	public function callOnLuas(event:String, args:Array<Dynamic> = null, ignoreStops = true, exclusions:Array<String> = null, excludeValues:Array<Dynamic> = null):Dynamic {
 		var returnVal = FunkinLua.Function_Continue;
 		#if LUA_ALLOWED
-		if(args == null) args = [];
-		if(exclusions == null) exclusions = [];
-		if(excludeValues == null) excludeValues = [];
+		args ??= noArgs;
+		exclusions ??= noExclusions;
+		excludeValues ??= noArgs;
 
 		for (script in luaArray) {
 			if(exclusions.contains(script.scriptName))
@@ -5679,11 +5693,22 @@ class PlayState extends MusicBeatState
 	}
 
 	public function setOnLuas(variable:String, arg:Dynamic) {
+		if (luaArray.length < 1) return; //No lua scripts running.
+
 		#if LUA_ALLOWED
 		for (i in 0...luaArray.length) {
 			luaArray[i].set(variable, arg);
 		}
 		#end
+	}
+
+	function luaWants(event:String):Bool
+	{
+		if (luaArray.length < 1) return false;
+
+		for (script in luaArray)
+			if (script.wants(event)) return true;
+		return false;
 	}
 
 	var strumPlay:Bool = true;

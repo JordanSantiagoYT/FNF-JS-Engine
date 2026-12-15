@@ -64,11 +64,9 @@ class ShaderUtil
 
 	public static function addToCamera(camera:FlxCamera, shader:FlxShader):Bool
 	{
-		final camName = cameraName(camera);
 		if (camera == null) return fail('addShader', 'camera is null, ignoring');
-		if (shader == null) return fail('addShader', 'shader is null for cam "$camName", ignoring');
+		if (shader == null) return fail('addShader', 'shader is null for cam "${cameraName(camera)}", ignoring');
 
-		final shaderName = describe(shader);
 		final filters:Array<BitmapFilter> = (camera.filters != null) ? camera.filters.copy() : [];
 
 		try
@@ -78,10 +76,10 @@ class ShaderUtil
 		}
 		catch (e)
 		{
-			return fail('addShader', 'cam "$camName": failed to attach $shaderName: $e');
+			return fail('addShader', 'cam "${cameraName(camera)}": failed to attach ${describe(shader)}: $e');
 		}
 
-		trace('[addShader] cam "$camName": added $shaderName');
+		trace('[addShader] cam "${cameraName(camera)}": added ${describe(shader)}');
 		return true;
 	}
 
@@ -90,11 +88,10 @@ class ShaderUtil
 		if (camera == null) return fail('removeShader', 'cam "$requestedName": camera is null (removed too early?)');
 		if (shader == null) return fail('removeShader', 'cam "$requestedName": effect $effectName has no shader field');
 
-		final shaderName = describe(shader);
 		if (!camera.removeShader(shader))
-			return fail('removeShader', 'cam "$requestedName": $shaderName (from $effectName) was not on the camera');
+			return fail('removeShader', 'cam "$requestedName": ${describe(shader)} (from $effectName) was not on the camera');
 
-		trace('[removeShader] cam "$requestedName": removed $shaderName (from $effectName)');
+		trace('[removeShader] cam "$requestedName": removed ${describe(shader)} (from $effectName)');
 		return true;
 	}
 	
@@ -103,11 +100,10 @@ class ShaderUtil
 	{
 		if (camera == null) return fail('clearShaders', 'camera is null (removed too early?)');
 
-		final camName = cameraName(camera);
 		final count = (camera.filters != null) ? camera.filters.length : 0;
 
 		camera.setFilters([]);
-		trace('[clearShaders] cam "$camName": cleared $count filter(s)');
+		trace('[clearShaders] cam "${cameraName(camera)}": cleared $count filter(s)');
 		return true;
 	}
 

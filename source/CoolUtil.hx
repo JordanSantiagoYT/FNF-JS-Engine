@@ -5,6 +5,7 @@ import haxe.io.Bytes;
 import haxe.io.Path;
 import lime.app.Application;
 import shaders.RGBPalette;
+import Shaders.Effect;
 
 // TODO: start moving a lot of these out from here because it's pretty messy currently
 class CoolUtil
@@ -492,6 +493,60 @@ class CoolUtil
 
 		return total;
 	}
+
+	static final attachedEffects:haxe.ds.ObjectMap<{}, Array<Effect>> = new haxe.ds.ObjectMap();
+
+	static function trackEffect(target:Dynamic, effect:Dynamic):Void
+	{
+		if (!Std.isOfType(effect, Effect)) return;
+		var list = attachedEffects.get(target);
+		if (list == null)
+		{
+			list = [];
+			attachedEffects.set(target, list);
+		}
+		if (!list.contains(effect)) list.push(effect);
+		(cast effect : Effect).resumeUpdates();
+	}
+
+	static function replaceTracked(target:Dynamic, effect:Dynamic):Void
+	{
+		final previous = attachedEffects.get(target);
+		attachedEffects.remove(target);
+		trackEffect(target, effect);
+		if (previous != null)
+			for (old in previous) suspendIfUnused(old);
+	}
+
+	static function untrackEffect(target:Dynamic, effect:Dynamic):Void
+	{
+		final list = attachedEffects.get(target);
+		if (list != null)
+		{
+			list.remove(effect);
+			if (list.length == 0) attachedEffects.remove(target);
+		}
+		suspendIfUnused(effect);
+	}
+
+	static function untrackAll(target:Dynamic):Void
+	{
+		final list = attachedEffects.get(target);
+		if (list == null) return;
+		attachedEffects.remove(target);
+		for (effect in list) suspendIfUnused(effect);
+	}
+
+	static function suspendIfUnused(effect:Dynamic):Void
+	{
+		if (!Std.isOfType(effect, Effect)) return;
+		for (list in attachedEffects)
+			if (list.contains(effect)) return;
+		(cast effect : Effect).suspendUpdates();
+	}
+
+	public static function clearShaderTracking():Void
+		attachedEffects.clear();
 	
 	public static function addShaderToCamera(cam:String, effect:Dynamic):Bool
 	{
@@ -506,7 +561,12 @@ class CoolUtil
 		}
 
 		if (ShaderUtil.isCameraAlias(cam))
-			return ShaderUtil.addToCamera(ShaderUtil.getCamera(cam), cast shaderObj);
+		{
+			final camera = ShaderUtil.getCamera(cam);
+			final added = ShaderUtil.addToCamera(camera, cast shaderObj);
+			if (added) trackEffect(camera, effect);
+			return added;
+		}
 
 		final target:Dynamic = resolveShaderTarget(cam);
 		if (!Std.isOfType(target, FlxSprite))
@@ -516,6 +576,7 @@ class CoolUtil
 		}
 
 		(cast target : FlxSprite).shader = cast shaderObj;
+		replaceTracked(target, effect);
 		return true;
 	}
 
@@ -553,15 +614,26 @@ class CoolUtil
 		final shaderObj:Dynamic = Reflect.getProperty(effect, 'shader');
 
 		if (ShaderUtil.isCameraAlias(cam))
-			return ShaderUtil.removeFromCamera(ShaderUtil.getCamera(cam), shaderObj, cam, effectName);
+		{
+			final camera = ShaderUtil.getCamera(cam);
+			final removed = ShaderUtil.removeFromCamera(camera, shaderObj, cam, effectName);
+			if (removed) untrackEffect(camera, effect);
+			return removed;
+		}
 
-		return ShaderUtil.clearObjectShader(resolveShaderTarget(cam), cam, effectName);
+		final target = resolveShaderTarget(cam);
+		final cleared = ShaderUtil.clearObjectShader(target, cam, effectName);
+		if (cleared) untrackAll(target);
+		return cleared;
 	}
 
 	public static function clearShaderFromCamera(cam:String):Bool
 	{
 		if (cam == null) { trace('[clearShaders] cam is null, ignoring'); return false; }
-		return ShaderUtil.clearCamera(resolveCamera(cam, 'clearShaders'));
+		final camera = resolveCamera(cam, 'clearShaders');
+		final cleared = ShaderUtil.clearCamera(camera);
+		if (cleared) untrackAll(camera);
+		return cleared;
 	}
 
 	static function resolveShaderTarget(name:String):Dynamic
