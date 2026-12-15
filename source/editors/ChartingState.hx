@@ -1079,7 +1079,7 @@ class ChartingState extends MusicBeatState
     check_changeBPM.checked = (_song.notes[curSec] != null ? _song.notes[curSec].changeBPM : false);
     check_changeBPM.name = 'check_changeBPM';
 
-    stepperSectionBPM = new FlxUINumericStepper(10, check_changeBPM.y + 20, 1, Conductor.bpm, 0, 999999, 3);
+    stepperSectionBPM = new FlxUINumericStepper(10, check_changeBPM.y + 20, 1, Conductor.bpm, 1, 999999, 3);
     if (check_changeBPM.checked)
     {
       stepperSectionBPM.value = _song.notes[curSec].bpm;
@@ -2436,10 +2436,7 @@ class ChartingState extends MusicBeatState
           updateHeads();
 
         case 'Change BPM':
-          _song.notes[curSec].changeBPM = check.checked;
-          invalidateSectionTimes();
-          Conductor.mapBPMChanges(_song);
-          updateGrid();
+          applyBPMEdit(() -> _song.notes[curSec].changeBPM = check.checked);
           FlxG.log.add('changed bpm shit');
         case "Alt Animation":
           _song.notes[curSec].altAnim = check.checked;
@@ -2461,10 +2458,7 @@ class ChartingState extends MusicBeatState
           _song.speed = nums.value;
 
         case 'song_bpm':
-          _song.bpm = nums.value;
-          invalidateSectionTimes();
-          Conductor.mapBPMChanges(_song);
-          Conductor.changeBPM(nums.value);
+          if (nums.value > 0) applyBPMEdit(() -> _song.bpm = nums.value);
 
         case 'note_susLength':
           if (curSelectedNote != null && curSelectedNote[2] != null)
@@ -2475,10 +2469,7 @@ class ChartingState extends MusicBeatState
           }
 
         case 'section_bpm':
-          _song.notes[curSec].bpm = nums.value;
-          if (_song.notes[curSec].changeBPM) Conductor.mapBPMChanges(_song);
-          invalidateSectionTimes();
-          updateGrid();
+          if (nums.value > 0) applyBPMEdit(() -> _song.notes[curSec].bpm = nums.value);
 
         case 'inst_volume':
           FlxG.sound.music.volume = nums.value;
@@ -2562,7 +2553,7 @@ class ChartingState extends MusicBeatState
       var section = _song.notes[i];
       if (section != null)
       {
-        if (section.changeBPM) daBPM = section.bpm;
+        if (section.changeBPM && section.bpm > 0) daBPM = section.bpm;
         sectionStarts.push(sectionStarts[i] + getSectionBeats(i) * (60000 / daBPM));
       } else
         sectionStarts.push(sectionStarts[i]);
@@ -2614,16 +2605,85 @@ class ChartingState extends MusicBeatState
   function getSectionAtTime(time:Float):Int
   {
     if (sectionStarts == null) rebuildSectionTimes();
+    return findSection(sectionStarts, time);
+  }
+
+  function findSection(starts:Array<Float>, time:Float):Int
+  {
     var low:Int = 0;
-    var high:Int = sectionStarts.length - 2;
+    var high:Int = starts.length - 2;
     while (low < high)
     {
       var mid:Int = (low + high) >> 1;
-      if (time < sectionStarts[mid + 1]) high = mid;
+      if (time < starts[mid + 1]) high = mid;
       else
         low = mid + 1;
     }
     return high;
+  }
+
+  function applyBPMEdit(edit:Void->Void):Void
+  {
+    invalidateSectionTimes();
+    rebuildSectionTimes();
+    var oldStarts:Array<Float> = sectionStarts;
+    var oldBPMs:Array<Float> = sectionBPMs;
+
+    edit();
+    invalidateSectionTimes();
+    rebuildSectionTimes();
+
+    var firstChanged:Int = 0;
+    while (firstChanged < oldBPMs.length && oldBPMs[firstChanged] == sectionBPMs[firstChanged])
+      firstChanged++;
+
+    if (firstChanged < oldBPMs.length)
+    {
+      var newStarts:Array<Float> = sectionStarts;
+      var newBPMs:Array<Float> = sectionBPMs;
+      function retime(time:Float):Float
+      {
+        if (time < oldStarts[firstChanged]) return time;
+        var sec:Int = findSection(oldStarts, time);
+        return newStarts[sec] + (time - oldStarts[sec]) * (oldBPMs[sec] / newBPMs[sec]);
+      }
+
+      retimeNotes(_song.notes, retime);
+      for (snapshot in undos)
+        retimeNotes(snapshot, retime);
+      lastUndoShit = null;
+
+      for (event in _song.events)
+        event[0] = retime(event[0]);
+
+      if (!FlxG.sound.music.playing)
+        FlxG.sound.music.time = Math.min(retime(FlxG.sound.music.time), FlxG.sound.music.length);
+
+      unsavedChanges = true;
+    }
+
+    Conductor.mapBPMChanges(_song);
+    Conductor.changeBPM(secBPM(curSec));
+    lastGridZoom = -1;
+    reloadGridLayer();
+    updateGrid();
+    updateNoteUI();
+  }
+
+  function retimeNotes(sections:Array<SwagSection>, retime:Float->Float):Void
+  {
+    for (section in sections)
+    {
+      if (section == null) continue;
+      var notes:Array<Dynamic> = section.sectionNotes;
+      for (note in notes)
+      {
+        var start:Float = note[0];
+        var newStart:Float = retime(start);
+        if (note[1] > -1 && note[2] != null && note[2] > 0) note[2] = retime(start + note[2]) - newStart;
+        note[0] = newStart;
+      }
+    }
   }
 
   var updatedSection:Bool = false;
@@ -3032,9 +3092,6 @@ class ChartingState extends MusicBeatState
 
       if (FlxG.keys.justPressed.UP || FlxG.keys.justPressed.DOWN) scrollQuantized(FlxG.keys.justPressed.UP, vortex);
 
-      var style = !FlxG.keys.pressed.SHIFT ? currentType : 3;
-      var conductorTime = Conductor.songPosition; // + sectionStartTime();Conductor.songPosition / Conductor.stepCrochet;
-
       // AWW YOU MADE IT SEXY <3333 THX SHADMAR
 
       if (!blockInput && !FlxG.keys.pressed.CONTROL)
@@ -3058,7 +3115,7 @@ class ChartingState extends MusicBeatState
           {
             for (i in 0...controlArray.length)
             {
-              if (controlArray[i]) doANoteThing(conductorTime, i, style);
+              if (controlArray[i]) doANoteThing(Conductor.songPosition, i);
             }
           }
         }
@@ -3951,7 +4008,7 @@ class ChartingState extends MusicBeatState
             susMap.set(note, sustain);
           }
 
-          if (i[3] != null && note.noteType != null && note.noteType.length > 0) addNoteTypeText(note, i[3]);
+          if (note.noteType != null && note.noteType.length > 0) addNoteTypeText(note, note.noteType);
           note.mustPress = section.mustHitSection;
           if (i[1] > 3) note.mustPress = !note.mustPress;
         }
@@ -4024,16 +4081,25 @@ class ChartingState extends MusicBeatState
     note.noteData = daNoteInfo % 4;
     if (daSus != null)
     { // Common note
-      if (!Std.isOfType(i[3], String)) // Convert old note type to new note type format
+      var noteType:String = '';
+
+      if (i.length > 3 && i[3] != null)
       {
-        i[3] = noteTypeIntMap.get(i[3]);
+        if (Std.isOfType(i[3], String))
+        {
+          noteType = cast i[3];
+        }
+        else if (Std.isOfType(i[3], Int))
+        {
+          var id:Int = cast i[3];
+
+          if (noteTypeIntMap.exists(id))
+              noteType = noteTypeIntMap.get(id);
+        }
       }
-      if (i.length > 3 && (i[3] == null || i[3].length < 1))
-      {
-        i.remove(i[3]);
-      }
+
+      note.noteType = noteType;
       note.sustainLength = daSus;
-      note.noteType = i[3];
       note.animation.play(Note.colArray[daNoteInfo % 4] + 'Scroll');
       if (ClientPrefs.enableColorShader) note.updateRGBColors();
     } else
@@ -4170,8 +4236,9 @@ class ChartingState extends MusicBeatState
     var deleted:Bool = false;
 
     var noteDataToCheck:Int = note.noteData;
-    if (noteDataToCheck > -1 && note.mustPress != _song.notes[curSec].mustHitSection) noteDataToCheck += 4;
-
+    if (noteDataToCheck > -1 && note.mustPress != _song.notes[curSec].mustHitSection)
+        noteDataToCheck += 4;
+    
     if (note.noteData > -1) // Normal Notes
     {
       for (i in _song.notes[curSec].sectionNotes)
@@ -4233,7 +4300,7 @@ class ChartingState extends MusicBeatState
     return true;
   }
 
-  public function doANoteThing(cs, d, style)
+  public function doANoteThing(cs, d)
   {
     var delnote = false;
     if (strumLineNotes.members[d].overlaps(curRenderedNotes))
@@ -4245,9 +4312,16 @@ class ChartingState extends MusicBeatState
           if (noteDataToCheck > -1 && note.mustPress != _song.notes[curSec].mustHitSection)
             noteDataToCheck += 4;
 
-          var exists = Lambda.exists(_song.notes[curSec].sectionNotes, i ->
-            i[0] == note.strumTime && i[1] == noteDataToCheck
-          );
+          var exists = false;
+
+          for (entry in _song.notes[curSec].sectionNotes)
+          {
+            if (entry[0] == note.strumTime && entry[1] == noteDataToCheck)
+            {
+              exists = true;
+              break;
+            }
+          }
 
           if (exists)
           {
@@ -4260,8 +4334,9 @@ class ChartingState extends MusicBeatState
 
     if (!delnote)
     {
+      deselectNote();
       saveUndo(_song);
-      addNote(cs, d, style);
+      addNote(cs, d);
       updateNoteUI();
     }
   }
@@ -4285,12 +4360,13 @@ class ChartingState extends MusicBeatState
     var daAlt = false;
     var daType = currentType;
     var section = _song.notes[curSec];
-    var mustPress:Bool = section.mustHitSection;
-    if (noteData > 3) mustPress = !mustPress;
 
     if (strum != null) noteStrum = strum;
     if (data != null) noteData = data;
     if (type != null) daType = type;
+
+    var mustPress:Bool = section.mustHitSection;
+    if (noteData > 3) mustPress = !mustPress;
 
     if (noteData > -1)
     {
