@@ -2881,10 +2881,28 @@ class ChartingState extends MusicBeatState
               selectNote(note);
             } else if (FlxG.keys.pressed.ALT)
             {
-              deselectNote();
-              selectNote(note);
-              curSelectedNote[3] = noteTypeIntMap.get(currentType);
-              updateGrid(false);
+              if (note.noteData < 0) return; // Ignore events
+
+              var section = _song.notes[curSec];
+              var noteData:Int = note.noteData;
+
+              if (note.mustPress != section.mustHitSection)
+                noteData += 4;
+
+              for (chartNote in section.sectionNotes)
+              {
+                if (chartNote[0] == note.strumTime && chartNote[1] == noteData)
+                {
+                  saveUndo(_song);
+
+                  chartNote[3] = noteTypeIntMap.get(currentType);
+                  curSelectedNote = chartNote;
+
+                  updateGrid(false);
+                  updateNoteUI();
+                  break;
+                }
+              }
             } else
             {
               selectionNote.playAnim('pressed' + selectionNote.noteData, true);
