@@ -1350,7 +1350,7 @@ class ChartingState extends MusicBeatState
       var swapNotes:Bool = FlxG.keys.pressed.CONTROL;
       var value1:Int = Std.int(CopyLastSectionCount.value);
       var value2:Int = Std.int(CopyFutureSectionCount.value) * Std.int(CopyLoopCount.value);
-      if (value1 == 0 || !check_notesSec.checked) return;
+      if (value1 == 0 || (!check_notesSec.checked && !check_eventsSec.checked)) return;
 
       saveUndo(_song);
 
@@ -1368,12 +1368,41 @@ class ChartingState extends MusicBeatState
         var dstStart:Float = secStartAbs(curSec);
         var ratio:Float = secBPM(srcSec) / secBPM(curSec);
 
-        for (note in _song.notes[srcSec].sectionNotes)
+        if (check_notesSec.checked)
         {
-          var data = note[1];
-          if (swapNotes) data = Std.int(note[1] + 4) % 8;
-          var sus:Dynamic = (note[2] != null) ? note[2] * ratio : note[2];
-          _song.notes[curSec].sectionNotes.push([dstStart + (note[0] - srcStart) * ratio, data, sus, note[3], note[4]]);
+          for (note in _song.notes[srcSec].sectionNotes)
+          {
+            var data = note[1];
+            if (swapNotes) data = Std.int(note[1] + 4) % 8;
+            var sus:Dynamic = (note[2] != null) ? note[2] * ratio : note[2];
+            _song.notes[curSec].sectionNotes.push([
+              dstStart + (note[0] - srcStart) * ratio,
+              data, sus, note[3], note[4]
+            ]);
+          }
+        }
+
+        if (check_eventsSec.checked)
+        {
+          var newEvents:Array<Dynamic> = [];
+
+          for (event in _song.events)
+          {
+            if (event[0] >= srcStart && event[0] < secStartAbs(srcSec + 1))
+            {
+              var arr:Array<Dynamic> = [];
+              for (e in cast(event[1], Array<Dynamic>))
+                arr.push([e[0], e[1], e[2]]);
+
+              newEvents.push([
+                dstStart + (event[0] - srcStart) * ratio,
+                arr
+              ]);
+            }
+          }
+
+          for (ev in newEvents)
+            _song.events.push(ev);
         }
 
         if (sectionStartTime(1) > FlxG.sound.music.length)
@@ -1401,19 +1430,25 @@ class ChartingState extends MusicBeatState
     var copyNextButton:FlxButton = new FlxButton(CopyNextSectionCount.x, CopyNextSectionCount.y + 20, "Copy to the next..", function() {
       var swapNotes:Bool = FlxG.keys.pressed.CONTROL;
       var value:Int = Std.int(CopyNextSectionCount.value);
-      if (value == 0)
+      if (value == 0 || (!check_notesSec.checked && !check_eventsSec.checked))
       {
         return;
       }
+
       if (_song.notes[curSec] == null
-        || _song.notes[curSec] != null
-        && _song.notes[curSec].sectionNotes.length < 1
-        || Math.isNaN(_song.notes[curSec].sectionNotes.length)
-        || _song.notes[curSec].sectionNotes == null)
+        || (!check_notesSec.checked && !check_eventsSec.checked))
       {
-        trace("HEY! your section doesn't have any notes! please place at least 1 note then try using this.");
-        return; // prevent a crash if the section doesn't have any notes
+        return;
       }
+
+      if (check_notesSec.checked
+        && (_song.notes[curSec].sectionNotes == null
+          || _song.notes[curSec].sectionNotes.length < 1))
+      {
+        trace("HEY! your section doesn't have any notes! please place at least 1 note, then try using this.");
+        if (!check_eventsSec.checked) return;
+      }
+
       saveUndo(_song); // I don't even know why.
 
       for (i in 0...value)
@@ -1430,12 +1465,43 @@ class ChartingState extends MusicBeatState
         var dstStart:Float = secStartAbs(curSec);
         var ratio:Float = secBPM(srcSec) / secBPM(curSec);
 
-        for (note in _song.notes[srcSec].sectionNotes)
+        if (check_notesSec.checked)
         {
-          var data = note[1];
-          if (swapNotes) data = Std.int(note[1] + 4) % 8;
-          var sus:Dynamic = (note[2] != null) ? note[2] * ratio : note[2];
-          _song.notes[curSec].sectionNotes.push([dstStart + (note[0] - srcStart) * ratio, data, sus, note[3], note[4]]);
+          for (note in _song.notes[srcSec].sectionNotes)
+          {
+            var data = note[1];
+            if (swapNotes) data = Std.int(note[1] + 4) % 8;
+            var sus:Dynamic = (note[2] != null) ? note[2] * ratio : note[2];
+
+            _song.notes[curSec].sectionNotes.push([
+              dstStart + (note[0] - srcStart) * ratio,
+              data, sus, note[3], note[4]
+            ]);
+          }
+        }
+
+        if (check_eventsSec.checked)
+        {
+          var newEvents:Array<Dynamic> = [];
+
+          for (event in _song.events)
+          {
+            if (event[0] >= srcStart && event[0] < dstStart)
+            {
+              var arr:Array<Dynamic> = [];
+
+              for (e in cast(event[1], Array<Dynamic>))
+                arr.push([e[0], e[1], e[2]]);
+
+              newEvents.push([
+                dstStart + (event[0] - srcStart) * ratio,
+                arr
+              ]);
+            }
+          }
+
+          for (ev in newEvents)
+            _song.events.push(ev);
         }
       }
       updateGrid(false);
@@ -2686,13 +2752,16 @@ class ChartingState extends MusicBeatState
     }
   }
 
-  var updatedSection:Bool = false;
-
   function sectionStartTime(add:Int = 0):Float
     return secStartAbs(curSec + add);
 
   var lastConductorPos:Float;
   var colorSine:Float = 0;
+
+  var playedSound:Array<Bool> = [false, false, false, false];
+  var vortexKeys:Array<FlxKey> = [
+    ONE, TWO, THREE, FOUR, FIVE, SIX, SEVEN, EIGHT
+  ];
 
   override function update(elapsed:Float)
   {
@@ -2835,13 +2904,22 @@ class ChartingState extends MusicBeatState
           saveUndo(_song);
           FlxG.log.add('added note');
           addNote();
-          if (check_stackActive.checked)
+          if (check_stackActive.checked && curSelectedNote[1] > -1)
           {
-            var addCount:Float = stepperStackNum.value * stepperStackOffset.value - 1;
+            var startStrum:Float = curSelectedNote[0];
+            var startData:Int = curSelectedNote[1];
+            var addCount:Int = Std.int(stepperStackNum.value * stepperStackOffset.value - 1);
+            var interval:Float = (15000 / Conductor.bpm) / stepperStackOffset.value;
+            var laneOffset:Int = Math.floor(stepperStackSideOffset.value);
+            
             for (i in 0...Std.int(addCount))
             {
-              addNote(curSelectedNote[0] + (15000 / Conductor.bpm) / stepperStackOffset.value, curSelectedNote[1] + Math.floor(stepperStackSideOffset.value),
-                currentType);
+              addNote(
+                startStrum + interval * (i + 1),
+                startData + laneOffset * (i + 1),
+                currentType,
+                startStrum + interval * (i+1) < sectionStartTime(2)
+              );
             }
           }
           selectionNote.playAnim('confirm' + selectionNote.noteData, true);
@@ -2980,13 +3058,22 @@ class ChartingState extends MusicBeatState
           && FlxG.mouse.y < gridBG.y + gridBG.height) if (!FlxG.keys.pressed.CONTROL) // stop crashing
           {
             addNote(); // allows you to draw notes by holding C
-            if (check_stackActive.checked)
+            if (check_stackActive.checked && curSelectedNote[1] > -1)
             {
-              var addCount:Float = stepperStackNum.value * stepperStackOffset.value - 1;
+              var startStrum:Float = curSelectedNote[0];
+              var startData:Int = curSelectedNote[1];
+              var addCount:Int = Std.int(stepperStackNum.value * stepperStackOffset.value - 1);
+              var interval:Float = (15000 / Conductor.bpm) / stepperStackOffset.value;
+              var laneOffset:Int = Math.floor(stepperStackSideOffset.value);
+              
               for (i in 0...Std.int(addCount))
               {
-                addNote(curSelectedNote[0] + (15000 / Conductor.bpm) / stepperStackOffset.value, curSelectedNote[1] + Math.floor(stepperStackSideOffset.value),
-                  currentType);
+                addNote(
+                  startStrum + interval * (i + 1),
+                  startData + laneOffset * (i + 1),
+                  currentType,
+                  startStrum + interval * (i+1) < sectionStartTime(2)
+                );
               }
             }
             updateNoteUI();
@@ -3106,17 +3193,10 @@ class ChartingState extends MusicBeatState
         }
         if (vortex)
         {
-          var controlArray:Array<Bool> = [
-            FlxG.keys.justPressed.ONE, FlxG.keys.justPressed.TWO, FlxG.keys.justPressed.THREE, FlxG.keys.justPressed.FOUR,
-            FlxG.keys.justPressed.FIVE, FlxG.keys.justPressed.SIX, FlxG.keys.justPressed.SEVEN, FlxG.keys.justPressed.EIGHT
-          ];
-
-          if (controlArray.contains(true))
+          for (i in 0...vortexKeys.length)
           {
-            for (i in 0...controlArray.length)
-            {
-              if (controlArray[i]) doANoteThing(Conductor.songPosition, i);
-            }
+            if (FlxG.keys.checkStatus(vortexKeys[i], JUST_PRESSED))
+              doANoteThing(Conductor.songPosition, i);
           }
         }
       }
@@ -3219,7 +3299,8 @@ class ChartingState extends MusicBeatState
       if (_song.notes[curSec] != null) bpmTxt.text += "\n\nSection Notes: " + FlxStringUtil.formatMoney(_song.notes[curSec].sectionNotes.length, false);
     }
 
-    var playedSound:Array<Bool> = [false, false, false, false];
+    for (i in 0...4) playedSound[i] = false;
+
     curRenderedNotes.forEachAlive(function(note:Note) {
       note.alpha = 1;
       if (curSelectedNote != null)
@@ -3339,7 +3420,7 @@ class ChartingState extends MusicBeatState
     //Even though the notes can just be repositioned, the sustains can't.
     //So only those need to be rebuilt.
 
-    curRenderedSustains.clear();
+    destroyAll(curRenderedSustains);
     susMap.clear();
     for (note in curRenderedNotes.members)
     {
@@ -4219,7 +4300,6 @@ class ChartingState extends MusicBeatState
 
     if (updateTheGrid)
     {
-      updateGrid(false);
       updateNoteUI();
     }
   }
@@ -4359,17 +4439,22 @@ class ChartingState extends MusicBeatState
     var noteSus = 0;
     var daAlt = false;
     var daType = currentType;
-    var section = _song.notes[curSec];
 
     if (strum != null) noteStrum = strum;
     if (data != null) noteData = data;
     if (type != null) daType = type;
 
-    var mustPress:Bool = section.mustHitSection;
+    var section = _song.notes[getSectionAtTime(noteStrum + 0.0001)];
+    var mustPress:Bool = _song.notes[curSec].mustHitSection;
     if (noteData > 3) mustPress = !mustPress;
 
     if (noteData > -1)
     {
+      noteData %= 4;
+
+      if (mustPress != section.mustHitSection)
+        noteData += 4;
+
       section.sectionNotes.push([noteStrum, noteData, noteSus, noteTypeIntMap.get(daType)]);
       curSelectedNote = section.sectionNotes[section.sectionNotes.length - 1];
     } else
@@ -4394,36 +4479,35 @@ class ChartingState extends MusicBeatState
 
     if (gridUpdate)
     {
+      var nextSec:Bool = strum + 0.00001 > sectionStartTime(1);
+      var note:Note = setupNoteData(curSelectedNote, nextSec, sectionStartTime());
+      (nextSec ? nextRenderedNotes : curRenderedNotes).add(note);
+      if (nextSec) note.alpha = 0.6;
       switch (noteData)
       {
         case -1:
-          var note:Note = setupNoteData(curSelectedNote, false, sectionStartTime());
-          curRenderedNotes.add(note);
-
           var text:String = 'Event: ' + note.eventName + ' (' + Math.floor(note.strumTime) + ' ms)' + '\nValue 1: ' + note.eventVal1 + '\nValue 2: '
             + note.eventVal2;
           if (note.eventLength > 1) text = note.eventLength + ' Events:\n' + note.eventName;
 
-          var daText:AttachedFlxText = new AttachedFlxText(0, 0, 400, text, 12);
-          daText.setFormat(Paths.font("vcr.ttf"), 12, FlxColor.WHITE, RIGHT, FlxTextBorderStyle.OUTLINE_FAST, FlxColor.BLACK);
-          daText.xAdd = -410;
-          daText.borderSize = 1;
-          if (note.eventLength > 1) daText.yAdd += 8;
-          curRenderedEventText.add(daText);
-          daText.sprTracker = note;
-        // trace('test: ' + i[0], 'startThing: ' + startThing, 'endThing: ' + endThing);
+          if (!nextSec) {
+            var daText:AttachedFlxText = new AttachedFlxText(0, 0, 400, text, 12);
+            daText.setFormat(Paths.font("vcr.ttf"), 12, FlxColor.WHITE, RIGHT, FlxTextBorderStyle.OUTLINE_FAST, FlxColor.BLACK);
+            daText.xAdd = -410;
+            daText.borderSize = 1;
+            if (note.eventLength > 1) daText.yAdd += 8;
+            curRenderedEventText.add(daText);
+            daText.sprTracker = note;
+          }
         default:
-          var beats:Float = getSectionBeats();
-          var note:Note = setupNoteData(curSelectedNote, false, sectionStartTime());
-          curRenderedNotes.add(note);
           if (note.sustainLength > 0)
           {
             var sustain:FlxSprite = setupSusNote(note, getSectionBeats());
-            curRenderedSustains.add(sustain);
+            (nextSec ? nextRenderedSustains : curRenderedSustains).add(sustain);
             susMap.set(note, sustain);
           }
 
-          if (curSelectedNote[3] != null && note.noteType != null && note.noteType.length > 0)
+          if (curSelectedNote[3] != null && note.noteType != null && note.noteType.length > 0 && !nextSec)
           {
             var typeInt:Null<Int> = noteTypeMap.get(curSelectedNote[3]);
             var theType:String = '' + typeInt;
@@ -4609,6 +4693,11 @@ class ChartingState extends MusicBeatState
       cpp.vm.Gc.enable(false);
     }
     if (_song.events != null && _song.events.length > 1) _song.events.sort(sortByTime);
+    for (section in _song.notes)
+    {
+      if (section.sectionNotes != null && section.sectionNotes.length > 1)
+        section.sectionNotes.sort(sortByTime);
+    }
 
     final json =
       {
