@@ -21,15 +21,19 @@ class Convert
 	    // PsychLua expects the function to be null for local callbacks so if func is not TFunction we don't add the callback here
 		if (Type.typeof(func) == TFunction)
 		{
-			var id = callbackIds.get(name);
-			if (id == null)
+			var id:Int;
+			final existing:Null<Int> = callbackIds.get(name);
+			if (existing == null)
 			{
 				id = callbackTable.length;
 				callbackTable.push(func);
 				callbackIds.set(name, id);
 			}
 			else
+			{
+				id = existing;
 				callbackTable[id] = func;
+			}
 			Lua.pushinteger(l, id);
 		}
 		else
@@ -41,13 +45,14 @@ class Convert
 
 	public static function removeCallback(l:State, name:String)
 	{
-		if (!callbacks.exists(name))
-			return;
-
+		final id:Null<Int> = callbackIds.get(name);
+		if (id != null)
+			callbackTable[id] = null;
+		callbackIds.remove(name);
 		callbacks.remove(name);
-
-        Lua.pushnil(l);
-        Lua.setglobal(l, name);
+	
+		Lua.pushnil(l);
+		Lua.setglobal(l, name);
 	}
 
 	static final liveFunctions:Array<LuaFunction> = [];
@@ -289,28 +294,24 @@ class Convert
 			else
 			{
 				final callbackName:String = Lua.tostring(l, upvalue);
-
-				if (callbackMethod == null)
+				// trace('checking last script');
+				var last:FunkinLua = FunkinLua.lastCalledScript;
+				if (last == null || last.lua != l)
 				{
-					// trace('checking last script');
-					var last:FunkinLua = FunkinLua.lastCalledScript;
-					if (last == null || last.lua != l)
+					// trace('looping thru scripts');
+					for (script in PlayState.instance.luaArray)
 					{
-						// trace('looping thru scripts');
-						for (script in PlayState.instance.luaArray)
+						if (script != FunkinLua.lastCalledScript && script != null && script.lua == l)
 						{
-							if (script != FunkinLua.lastCalledScript && script != null && script.lua == l)
-							{
-								// trace('found script');
-								callbackMethod = script.callbacks.get(callbackName);
-								break;
-							}
+							// trace('found script');
+							callbackMethod = script.callbacks.get(callbackName);
+							break;
 						}
 					}
-					else
-					{
-						callbackMethod = last.callbacks.get(callbackName);
-					}
+				}
+				else
+				{
+					callbackMethod = last.callbacks.get(callbackName);
 				}
 			}
 
