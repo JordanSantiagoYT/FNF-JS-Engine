@@ -14,20 +14,50 @@ import hxluajit.Types;
 class Convert
 {
 	static final callbackTable:Array<Dynamic> = [];
-	static final callbackIds:Map<String, Int> = new Map();
+	static final freeCallbackIds:Array<Int> = [];
+	static final stateCallbackIds:Map<Int, Map<String, Int>> = new Map();
+
+	static inline function stateKey(l:State):Int
+		return untyped __cpp__('(int)(size_t){0}', l);
+
+	static function allocateCallbackId(func:Dynamic):Int
+	{
+		if (freeCallbackIds.length > 0)
+		{
+			final id:Int = freeCallbackIds[freeCallbackIds.length - 1];
+			freeCallbackIds.pop();
+			callbackTable[id] = func;
+			return id;
+		}
+		callbackTable.push(func);
+		return callbackTable.length - 1;
+	}
+
+	static function freeCallbackId(id:Int):Void
+	{
+		callbackTable[id] = null;
+		freeCallbackIds.push(id);
+	}
 
 	public static function addCallback(l:State, name:String, func:Dynamic)
 	{
 	    // PsychLua expects the function to be null for local callbacks so if func is not TFunction we don't add the callback here
 		if (Type.typeof(func) == TFunction)
 		{
+			final key:Int = stateKey(l);
+			var ids = stateCallbackIds.get(key);
+			if (ids == null)
+			{
+				ids = new Map();
+				stateCallbackIds.set(key, ids);
+			}
+
 			var id:Int;
-			final existing:Null<Int> = callbackIds.get(name);
+			final existing:Null<Int> = ids.get(name);
 			if (existing == null)
 			{
-				id = callbackTable.length;
-				callbackTable.push(func);
-				callbackIds.set(name, id);
+				id = allocateCallbackId(func);
+				ids.set(name, id);
 			}
 			else
 			{
@@ -45,10 +75,16 @@ class Convert
 
 	public static function removeCallback(l:State, name:String)
 	{
-		final id:Null<Int> = callbackIds.get(name);
-		if (id != null)
-			callbackTable[id] = null;
-		callbackIds.remove(name);
+		final ids = stateCallbackIds.get(stateKey(l));
+		if (ids != null)
+		{
+			final id:Null<Int> = ids.get(name);
+			if (id != null)
+			{
+				freeCallbackId(id);
+				ids.remove(name);
+			}
+		}
 		callbacks.remove(name);
 	
 		Lua.pushnil(l);
@@ -65,6 +101,15 @@ class Convert
 
 	public static function releaseState(l:State):Void
 	{
+		final key:Int = stateKey(l);
+		final ids = stateCallbackIds.get(key);
+		if (ids != null)
+		{
+			for (id in ids)
+				freeCallbackId(id);
+			stateCallbackIds.remove(key);
+		}
+
 		var kept = 0;
 		for (fn in liveFunctions)
 		{
