@@ -800,7 +800,7 @@ class FunkinLua {
 
 		registerFunction("setProperty", function(variable:String, value:Dynamic) {
 			if (variable.indexOf('.') == -1)
-				return setVarInArray(getInstance(), variable);
+				return setVarInArray(getInstance(), variable, value);
 
 			final path = variable.split('.');
 			return setVarInArray(getPropertyLoopThingWhatever(path), path[path.length-1], value);
