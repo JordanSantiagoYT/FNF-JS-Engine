@@ -127,20 +127,27 @@ class HScript
 		#end
 	}
 
+	static inline var maxCachedExpressions:Int = 512;
+	var _parsedCount:Int = 0;
+
 	#if HSCRIPT_ALLOWED
 	public function execute(codeToRun:String, ?funcToRun:String = null, ?funcArgs:Array<Dynamic>):Dynamic
 	{
 		try {
-			var expr:Expr;
-			if (_parsedCache.exists(codeToRun))
-				expr = _parsedCache.get(codeToRun);
-			else
+			var expr:Expr = _parsedCache.get(codeToRun);
+			if (expr == null)
 			{
+				if (_parsedCount >= maxCachedExpressions)
+				{
+					_parsedCache.clear();
+					_parsedCount = 0;
+				}
 				@:privateAccess
 				parser.line = 1;
 				parser.allowTypes = true;
 				expr = parser.parseString(codeToRun);
 				_parsedCache.set(codeToRun, expr);
+				_parsedCount++;
 			}
 
 			var value:Dynamic = interp.execute(expr);
@@ -155,19 +162,13 @@ class HScript
 
 	public function executeFunction(funcToRun:String = null, funcArgs:Array<Dynamic>)
 	{
-		if(funcToRun != null)
-		{
-			//trace('Executing $funcToRun');
-			if(interp.variables.exists(funcToRun))
-			{
-				//trace('$funcToRun exists, executing...');
-				if(funcArgs == null) funcArgs = [];
-				try {
-					return Reflect.callMethod(null, interp.variables.get(funcToRun), funcArgs);
-				}
-				catch(e) LuaUtils.luaTrace(parentLua.scriptName + ":" + parentLua.lastCalledFunction + " - " + e, false, false, FlxColor.RED);
-			}
+		if (interp == null || funcToRun == null) return null;
+		if (!interp.variables.exists(funcToRun)) return null;
+		if (funcArgs == null) funcArgs = [];
+		try {
+			return Reflect.callMethod(null, interp.variables.get(funcToRun), funcArgs);
 		}
+		catch(e) LuaUtils.luaTrace(parentLua.scriptName + ":" + parentLua.lastCalledFunction + " - " + e, false, false, FlxColor.RED);
 		return null;
 	}
 	#end

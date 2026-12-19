@@ -14,9 +14,6 @@ import openfl.geom.Rectangle;
 import openfl.media.Sound;
 import openfl.system.System;
 import openfl.utils.AssetType;
-#if cpp
-import cpp.vm.Gc;
-#end
 
 @:access(openfl.display.BitmapData)
 // @:nullSafety // not yet
@@ -164,16 +161,12 @@ class Paths
 
   @:noCompletion private inline static function _gc(major:Bool)
   {
-    #if cpp
-    Gc.run(major);
-    #end
+    MemoryUtil.collect(major);
   }
 
   @:noCompletion public inline static function compress()
   {
-    #if cpp
-    Gc.compact();
-    #end
+    MemoryUtil.compact();
   }
 
   public inline static function gc(major:Bool = false, repeat:Int = 1)

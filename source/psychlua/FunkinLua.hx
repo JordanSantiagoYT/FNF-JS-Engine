@@ -520,142 +520,79 @@ class FunkinLua {
 		});
 
 		registerFunction("callOnLuas", function(?funcName:String, ?args:Array<Dynamic>, ignoreStops=false, ignoreSelf=true, ?exclusions:Array<String>){
-			if(funcName==null){
+			if(funcName == null){
 				#if (linc_luajit >= "0.0.6")
 				LuaL.error(lua, "bad argument #1 to 'callOnLuas' (string expected, got nil)");
 				#end
 				return;
 			}
-			if(args==null)args = [];
 
-			if(exclusions==null)exclusions=[];
+			args ??= [];
+			exclusions ??= [];
 
-			Lua.getglobal(lua, 'scriptName');
-			final daScriptName = Lua.tostring(lua, -1);
-			Lua.pop(lua, 1);
-			if(ignoreSelf && !exclusions.contains(daScriptName))exclusions.push(daScriptName);
+			if (ignoreSelf && !exclusions.contains(scriptName)) exclusions.push(scriptName);
 			PlayState.instance.callOnLuas(funcName, args, ignoreStops, exclusions);
 		});
 
 		registerFunction("callScript", function(?luaFile:String, ?funcName:String, ?args:Array<Dynamic>){
-			if(luaFile==null){
+			if(luaFile == null){
 				#if (linc_luajit >= "0.0.6")
 				LuaL.error(lua, "bad argument #1 to 'callScript' (string expected, got nil)");
 				#end
 				return;
 			}
-			if(funcName==null){
+			if(funcName == null){
 				#if (linc_luajit >= "0.0.6")
 				LuaL.error(lua, "bad argument #2 to 'callScript' (string expected, got nil)");
 				#end
 				return;
 			}
-			if(args==null){
-				args = [];
-			}
-			var cervix = luaFile + ".lua";
-			if(luaFile.endsWith(".lua"))cervix=luaFile;
-			var doPush = false;
-			#if MODS_ALLOWED
-			if(FileSystem.exists(Paths.modFolders(cervix)))
+			final path = findScriptPath(luaFile);
+			if (path == null) return;
+
+			for (luaInstance in PlayState.instance.luaArray)
 			{
-				cervix = Paths.modFolders(cervix);
-				doPush = true;
-			}
-			else if(FileSystem.exists(cervix))
-			{
-				doPush = true;
-			}
-			else {
-				cervix = Paths.getPreloadPath(cervix);
-				if(FileSystem.exists(cervix)) {
-					doPush = true;
-				}
-			}
-			#else
-			cervix = Paths.getPreloadPath(cervix);
-			if(Assets.exists(cervix)) {
-				doPush = true;
-			}
-			#end
-			if(doPush)
-			{
-				for (luaInstance in PlayState.instance.luaArray)
+				if (luaInstance.scriptName == path)
 				{
-					if(luaInstance.scriptName == cervix)
-					{
-						luaInstance.call(funcName, args);
-
-						return;
-					}
-
+					luaInstance.call(funcName, args ?? []);
+					return;
 				}
 			}
 		});
 
-		registerFunction("getGlobalFromScript", function(?luaFile:String, ?global:String){ // returns the global from a script
-			if(luaFile==null){
+		addLocalCallback("getGlobalFromScript", function(?luaFile:String, ?global:String):Dynamic {
+			if (luaFile == null)
+			{
 				#if (linc_luajit >= "0.0.6")
 				LuaL.error(lua, "bad argument #1 to 'getGlobalFromScript' (string expected, got nil)");
 				#end
-				return;
+				return null;
 			}
-			if(global==null){
+			if (global == null)
+			{
 				#if (linc_luajit >= "0.0.6")
 				LuaL.error(lua, "bad argument #2 to 'getGlobalFromScript' (string expected, got nil)");
 				#end
-				return;
+				return null;
 			}
-			var cervix = luaFile + ".lua";
-			if(luaFile.endsWith(".lua"))cervix=luaFile;
-			var doPush = false;
-			#if MODS_ALLOWED
-			if(FileSystem.exists(Paths.modFolders(cervix)))
-			{
-				cervix = Paths.modFolders(cervix);
-				doPush = true;
-			}
-			else if(FileSystem.exists(cervix))
-			{
-				doPush = true;
-			}
-			else {
-				cervix = Paths.getPreloadPath(cervix);
-				if(FileSystem.exists(cervix)) {
-					doPush = true;
-				}
-			}
-			#else
-			cervix = Paths.getPreloadPath(cervix);
-			if(Assets.exists(cervix)) {
-				doPush = true;
-			}
-			#end
-			if(doPush)
-			{
-				for (luaInstance in PlayState.instance.luaArray)
-				{
-					if(luaInstance.scriptName == cervix)
-					{
-						Lua.getglobal(luaInstance.lua, global);
-						if(Lua.isnumber(luaInstance.lua,-1) == 1){
-							Lua.pushnumber(lua, Lua.tonumber(luaInstance.lua, -1));
-						}else if(Lua.isstring(luaInstance.lua,-1) == 1){
-							Lua.pushstring(lua, Lua.tostring(luaInstance.lua, -1));
-						}else if(Lua.isboolean(luaInstance.lua,-1) == 1){
-							Lua.pushboolean(lua, Lua.toboolean(luaInstance.lua, -1));
-						}else{
-							Lua.pushnil(lua);
-						}
-						// TODO: table
 
-						Lua.pop(luaInstance.lua,1); // remove the global
+			final path = findScriptPath(luaFile);
+			if (path == null) return null;
 
-						return;
-					}
+			for (luaInstance in PlayState.instance.luaArray)
+			{
+				if (luaInstance.scriptName != path || luaInstance.lua == null) continue;
 
-				}
+				final otherLua = luaInstance.lua;
+				Lua.getglobal(otherLua, global);
+				final type = Lua.type(otherLua, -1);
+				var value:Dynamic = null;
+				if (type == Lua.TNUMBER || type == Lua.TSTRING || type == Lua.TBOOLEAN)
+					value = Convert.fromLua(otherLua, -1);
+				Lua.pop(otherLua, 1);
+				return value;
 			}
+			return null;
 		});
 
 		registerFunction("loopTheSong", function(startingPoint:Float = 0) { //Hopefully this works!
@@ -781,56 +718,28 @@ class FunkinLua {
 						}
 					}
 				}
-				PlayState.instance.luaArray.push(new FunkinLua(cervix));
+				new FunkinLua(cervix);
 				return;
 			}
 			LuaUtils.luaTrace("addLuaScript | Script doesn't exist!", false, false, FlxColor.RED);
 		});
-		registerFunction("removeLuaScript", function(luaFile:String, ?ignoreAlreadyRunning:Bool = false) { //would be dope asf.
-			var cervix = luaFile + ".lua";
-			if(luaFile.endsWith(".lua"))cervix=luaFile;
-			var doPush = false;
-			#if MODS_ALLOWED
-			if(FileSystem.exists(Paths.modFolders(cervix)))
-			{
-				cervix = Paths.modFolders(cervix);
-				doPush = true;
-			}
-			else if(FileSystem.exists(cervix))
-			{
-				doPush = true;
-			}
-			else {
-				cervix = Paths.getPreloadPath(cervix);
-				if(FileSystem.exists(cervix)) {
-					doPush = true;
-				}
-			}
-			#else
-			cervix = Paths.getPreloadPath(cervix);
-			if(Assets.exists(cervix)) {
-				doPush = true;
-			}
-			#end
 
-			if(doPush)
+		registerFunction("removeLuaScript", function(luaFile:String, ?ignoreAlreadyRunning:Bool = false) {
+			final path = findScriptPath(luaFile);
+			if (path == null)
 			{
-				if(!ignoreAlreadyRunning)
-				{
-					for (luaInstance in PlayState.instance.luaArray)
-					{
-						if(luaInstance.scriptName == cervix)
-						{
-							//LuaUtils.luaTrace('The script "' + cervix + '" is already running!');
-
-								PlayState.instance.luaArray.remove(luaInstance);
-							return;
-						}
-					}
-				}
+				LuaUtils.luaTrace("removeLuaScript | Script doesn't exist!", false, false, FlxColor.RED);
 				return;
 			}
-			LuaUtils.luaTrace("removeLuaScript | Script doesn't exist!", false, false, FlxColor.RED);
+			if (ignoreAlreadyRunning) return;
+
+			for (luaInstance in PlayState.instance.luaArray)
+			{
+				if (luaInstance.scriptName != path) continue;
+				PlayState.instance.luaArray.remove(luaInstance);
+				luaInstance.stop();
+				return;
+			}
 		});
 
 		registerFunction("loadSong", function(?name:String = null, ?difficultyNum:Int = -1) {
@@ -882,28 +791,25 @@ class FunkinLua {
 		});
 
 		registerFunction("getProperty", function(variable:String) {
-			var result:Dynamic = null;
-			var killMe:Array<String> = variable.split('.');
-			if(killMe.length > 1)
-				result = getVarInArray(getPropertyLoopThingWhatever(killMe), killMe[killMe.length-1]);
-			else
-				result = getVarInArray(getInstance(), variable);
-			return result;
+			if (variable.indexOf('.') == -1)
+				return getVarInArray(getInstance(), variable);
+
+			final path = variable.split('.');
+			return getVarInArray(getPropertyLoopThingWhatever(path), path[path.length - 1]);
 		});
+
 		registerFunction("setProperty", function(variable:String, value:Dynamic) {
-			var killMe:Array<String> = variable.split('.');
-			if(killMe.length > 1) {
-				setVarInArray(getPropertyLoopThingWhatever(killMe), killMe[killMe.length-1], value);
-				return true;
-			}
-			setVarInArray(getInstance(), variable, value);
-			return true;
+			if (variable.indexOf('.') == -1)
+				return setVarInArray(getInstance(), variable);
+
+			final path = variable.split('.');
+			return setVarInArray(getPropertyLoopThingWhatever(path), path[path.length-1], value);
 		});
 		registerFunction("getPropertyFromGroup", function(obj:String, index:Int, variable:Dynamic) {
-			var shitMyPants:Array<String> = obj.split('.');
-			var realObject:Dynamic = Reflect.getProperty(getInstance(), obj);
-			if(shitMyPants.length>1)
-				realObject = getPropertyLoopThingWhatever(shitMyPants, true, false);
+			final path = obj.split('.');
+			var realObject:Dynamic = path.length > 1
+				? getPropertyLoopThingWhatever(path, true, false)
+				: Reflect.getProperty(getInstance(), obj);
 
 			if(Std.isOfType(realObject, FlxTypedGroup))
 			{
@@ -3021,84 +2927,52 @@ class FunkinLua {
 		}
 
 		var shit:Array<String> = variable.split('[');
-		if(shit.length > 1)
+		var blah:Dynamic = null;
+		if(PlayState.instance.variables.exists(shit[0]))
 		{
-			var blah:Dynamic = null;
-			if(PlayState.instance.variables.exists(shit[0]))
-			{
-				var retVal:Dynamic = PlayState.instance.variables.get(shit[0]);
-				if(retVal != null)
-					blah = retVal;
-			}
-			else
-				blah = Reflect.getProperty(instance, shit[0]);
-
-			for (i in 1...shit.length)
-			{
-				var leNum:Dynamic = shit[i].substr(0, shit[i].length - 1);
-				if(i >= shit.length-1) //Last array
-					blah[leNum] = value;
-				else //Anything else
-					blah = blah[leNum];
-			}
-			return blah;
+			var retVal:Dynamic = PlayState.instance.variables.get(shit[0]);
+			if(retVal != null)
+				blah = retVal;
 		}
-		/*if(Std.isOfType(instance, Map))
-			instance.set(variable,value);
-		else*/
+		else
+			blah = Reflect.getProperty(instance, shit[0]);
 
-		if(PlayState.instance.variables.exists(variable))
+		for (i in 1...shit.length)
 		{
-			PlayState.instance.variables.set(variable, value);
-			return true;
+			var leNum:Dynamic = shit[i].substr(0, shit[i].length - 1);
+			if(i >= shit.length-1) //Last array
+				blah[leNum] = value;
+			else //Anything else
+				blah = blah[leNum];
 		}
-
-		Reflect.setProperty(instance, variable, value);
 		return true;
 	}
 	public static function getVarInArray(instance:Dynamic, variable:String):Any
 	{
-		if(variable.indexOf('[') == -1)
+		if (variable.indexOf('[') == -1)
 		{
-			if(PlayState.instance.variables.exists(variable))
-			{
-				var retVal:Dynamic = PlayState.instance.variables.get(variable);
-				if(retVal != null)
-					return retVal;
-			}
-
+			final stored = PlayState.instance.variables.get(variable);
+			if (stored != null) return stored;
 			return Reflect.getProperty(instance, variable);
 		}
 
 		var shit:Array<String> = variable.split('[');
-		if(shit.length > 1)
+		var blah:Dynamic = null;
+		if(PlayState.instance.variables.exists(shit[0]))
 		{
-			var blah:Dynamic = null;
-			if(PlayState.instance.variables.exists(shit[0]))
-			{
-				var retVal:Dynamic = PlayState.instance.variables.get(shit[0]);
-				if(retVal != null)
-					blah = retVal;
-			}
-			else
-				blah = Reflect.getProperty(instance, shit[0]);
-
-			for (i in 1...shit.length)
-			{
-				var leNum:Dynamic = shit[i].substr(0, shit[i].length - 1);
-				blah = blah[leNum];
-			}
-			return blah;
-		}
-
-		if(PlayState.instance.variables.exists(variable))
-		{
-			var retVal:Dynamic = PlayState.instance.variables.get(variable);
+			var retVal:Dynamic = PlayState.instance.variables.get(shit[0]);
 			if(retVal != null)
-				return retVal;
+				blah = retVal;
 		}
+		else
+			blah = Reflect.getProperty(instance, shit[0]);
 
-		return Reflect.getProperty(instance, variable);
+		for (i in 1...shit.length)
+		{
+			var leNum:Dynamic = shit[i].substr(0, shit[i].length - 1);
+			blah = blah[leNum];
+		}
+		return blah;
 	}
 
 	inline static function getTextObject(name:String):FlxText
@@ -3204,20 +3078,6 @@ class FunkinLua {
 	{
 		switch(spriteType.toLowerCase().trim())
 		{
-			// it never seemed like anyone used this, so it's gone. We've got flxanimate anyway
-			/*
-			case "texture", "textureatlas", "tex":
-				case "texture_noaa", "textureatlas_noaa", "tex_noaa":
-					// Deprecated loader — only kept for legacy support
-					// You should use FlxAnimate instead!
-					spr.frames = AtlasFrameMaker.construct(
-						image,
-						null,
-						spriteType.indexOf("_noaa") == -1
-					);
-					trace("Using legacy TextureAtlas loader. Consider migrating to FlxAnimate.");
-			*/
-
 			case 'aseprite' | 'jsoni8':
 				spr.frames = Paths.getAsepriteAtlas(image);
 
@@ -3296,13 +3156,50 @@ class FunkinLua {
 		}
 	}
 
+	//Finds the path to a certain lua script. Used for removeLuaScript.
+	static function findScriptPath(luaFile:String):Null<String>
+	{
+		final path = luaFile.endsWith(".lua") ? luaFile : luaFile + ".lua";
+		#if MODS_ALLOWED
+		final modPath = Paths.modFolders(path);
+		if (FileSystem.exists(modPath)) return modPath;
+		if (FileSystem.exists(path)) return path;
+		final preloadPath = Paths.getPreloadPath(path);
+		return FileSystem.exists(preloadPath) ? preloadPath : null;
+		#else
+		final preloadPath = Paths.getPreloadPath(path);
+		return Assets.exists(preloadPath) ? preloadPath : null;
+		#end
+	}
+
 	//Returns if the script has that function.
 	public function wants(func:String):Bool
 		return !closed && lua != null && !_missingCalls.exists(func);
 
+	var callDepth:Int = 0;
+	var stopPending:Bool = false;
+
+	public function call(func:String, args:Array<Dynamic>):Dynamic {
+		#if LUA_ALLOWED
+		if (closed) return Function_Continue;
+
+		callDepth++;
+		final result = callInternal(func, args ?? []);
+		callDepth--;
+
+		if (stopPending && callDepth == 0)
+		{
+			stopPending = false;
+			stop();
+		}
+		return result;
+		#end
+		return Function_Continue;
+	}
+
 	public var lastCalledFunction:String = '';
 	public static var lastCalledScript:FunkinLua = null;
-	public function call(func:String, args:Array<Dynamic>):Dynamic {
+	public function callInternal(func:String, args:Array<Dynamic>):Dynamic {
 		#if LUA_ALLOWED
 		if(closed) return Function_Continue;
 
@@ -3443,10 +3340,14 @@ class FunkinLua {
 	public function stop() {
 		#if LUA_ALLOWED
 		closed = true;
-		if(lua == null) {
+		if (callDepth > 0)
+		{
+			stopPending = true;
 			return;
 		}
+		if(lua == null) return;
 
+		Convert.releaseState(lua);
 		Lua.close(lua);
 		callbacks.clear();
 		_missingCalls.clear();
@@ -3461,6 +3362,7 @@ class FunkinLua {
 	public static function clearStatics():Void
 	{
 		storedFilters.clear();
+		Convert.clearCallbacks();
 		lastCalledScript = null;
 	}
 

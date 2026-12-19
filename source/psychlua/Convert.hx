@@ -13,13 +13,28 @@ import hxluajit.Types;
  */
 class Convert
 {
+	static final callbackTable:Array<Dynamic> = [];
+	static final callbackIds:Map<String, Int> = new Map();
+
 	public static function addCallback(l:State, name:String, func:Dynamic)
 	{
 	    // PsychLua expects the function to be null for local callbacks so if func is not TFunction we don't add the callback here
-	    if (Type.typeof(func) == TFunction)
-			callbacks.set(name, func);
+		if (Type.typeof(func) == TFunction)
+		{
+			var id = callbackIds.get(name);
+			if (id == null)
+			{
+				id = callbackTable.length;
+				callbackTable.push(func);
+				callbackIds.set(name, id);
+			}
+			else
+				callbackTable[id] = func;
+			Lua.pushinteger(l, id);
+		}
+		else
+			Lua.pushstring(l, name);
 
-        Lua.pushstring(l, name);
         Lua.pushcclosure(l, cpp.Callable.fromStaticFunction(handleCallback), 1);
         Lua.setglobal(l, name);
 	}
@@ -33,6 +48,27 @@ class Convert
 
         Lua.pushnil(l);
         Lua.setglobal(l, name);
+	}
+
+	static final liveFunctions:Array<LuaFunction> = [];
+
+	static function trackFunction(fn:LuaFunction):LuaFunction
+	{
+		liveFunctions.push(fn);
+		return fn;
+	}
+
+	public static function releaseState(l:State):Void
+	{
+		var kept = 0;
+		for (fn in liveFunctions)
+		{
+			if (fn.l != null && fn.l.raw != l)
+				liveFunctions[kept++] = fn;
+			else
+				fn.l = null;
+		}
+		liveFunctions.resize(kept);
 	}
 
 	public static function toLua(l:State, v:Dynamic):Bool
@@ -104,7 +140,8 @@ class Convert
 			case type if (type == Lua.TTABLE):
 				ret = convertTable(l, idx);
 			case type if (type == Lua.TFUNCTION):
-				ret = new LuaFunction(cpp.Pointer.fromRaw(l), LuaL.ref(l, Lua.REGISTRYINDEX));
+				Lua.pushvalue(l, idx);
+				ret = trackFunction(new LuaFunction(cpp.Pointer.fromRaw(l), LuaL.ref(l, Lua.REGISTRYINDEX)));
 			case type if (type == Lua.TUSERDATA || type == Lua.TLIGHTUSERDATA):
 				ret = cpp.Pointer.fromRaw(Lua.touserdata(l, idx));
 			default:
@@ -245,54 +282,58 @@ class Convert
 	{
 		try
 		{
-			var callbackName:String = Lua.tostring(l, Lua.upvalueindex(1));
-			var callbackMethod:Dynamic = callbacks.get(callbackName);
-
-			if (callbackMethod == null)
+			var callbackMethod:Dynamic = null;
+			final upvalue = Lua.upvalueindex(1);
+			if (Lua.type(l, upvalue) == Lua.TNUMBER)
+				callbackMethod = callbackTable[cast Lua.tonumber(l, upvalue)];
+			else
 			{
-				// trace('checking last script');
-				var last:FunkinLua = FunkinLua.lastCalledScript;
-				if (last == null || last.lua != l)
+				final callbackName:String = Lua.tostring(l, upvalue);
+
+				if (callbackMethod == null)
 				{
-					// trace('looping thru scripts');
-					for (script in PlayState.instance.luaArray)
+					// trace('checking last script');
+					var last:FunkinLua = FunkinLua.lastCalledScript;
+					if (last == null || last.lua != l)
 					{
-						if (script != FunkinLua.lastCalledScript && script != null && script.lua == l)
+						// trace('looping thru scripts');
+						for (script in PlayState.instance.luaArray)
 						{
-							// trace('found script');
-							callbackMethod = script.callbacks.get(callbackName);
-							break;
+							if (script != FunkinLua.lastCalledScript && script != null && script.lua == l)
+							{
+								// trace('found script');
+								callbackMethod = script.callbacks.get(callbackName);
+								break;
+							}
 						}
 					}
-				}
-				else
-				{
-					callbackMethod = last.callbacks.get(callbackName);
+					else
+					{
+						callbackMethod = last.callbacks.get(callbackName);
+					}
 				}
 			}
 
 			if (callbackMethod == null)
 				return 0;
 
-			var nparams:Int = Lua.gettop(l);
-			var args:Array<Dynamic> = [];
-
-			for (i in 0...nparams)
-			{
-				args[i] = fromLua(l, i + 1);
-			}
-
+			final nparams:Int = Lua.gettop(l);
 			var ret:Dynamic;
-			if (nparams == 0) ret = callbackMethod();
-			else if (nparams == 1) ret = callbackMethod(args[0]);
-			else if (nparams == 2) ret = callbackMethod(args[0], args[1]);
-			else if (nparams == 3) ret = callbackMethod(args[0], args[1], args[2]);
-			else if (nparams == 4) ret = callbackMethod(args[0], args[1], args[2], args[3]);
-			else if (nparams == 5) ret = callbackMethod(args[0], args[1], args[2], args[3], args[4]);
-			else if (nparams == 6) ret = callbackMethod(args[0], args[1], args[2], args[3], args[4], args[5]);
-			else if (nparams == 7) ret = callbackMethod(args[0], args[1], args[2], args[3], args[4], args[5], args[6]);
-			else if (nparams == 8) ret = callbackMethod(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7]);
-			else ret = Reflect.callMethod(null, callbackMethod, args);
+			switch (nparams)
+			{
+				case 0: ret = callbackMethod();
+				case 1: ret = callbackMethod(fromLua(l, 1));
+				case 2: ret = callbackMethod(fromLua(l, 1), fromLua(l, 2));
+				case 3: ret = callbackMethod(fromLua(l, 1), fromLua(l, 2), fromLua(l, 3));
+				default:
+					final args:Array<Dynamic> = [for (i in 0...nparams) fromLua(l, i + 1)];
+					if (nparams == 4) ret = callbackMethod(args[0], args[1], args[2], args[3]);
+					else if (nparams == 5) ret = callbackMethod(args[0], args[1], args[2], args[3], args[4]);
+					else if (nparams == 6) ret = callbackMethod(args[0], args[1], args[2], args[3], args[4], args[5]);
+					else if (nparams == 7) ret = callbackMethod(args[0], args[1], args[2], args[3], args[4], args[5], args[6]);
+					else if (nparams == 8) ret = callbackMethod(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7]);
+					else ret = Reflect.callMethod(null, callbackMethod, args);
+			}
 
 			if (ret != null)
 			{
@@ -308,4 +349,7 @@ class Convert
 
 		return 0;
 	}
+
+	public static function clearCallbacks():Void
+		callbacks.clear();
 }

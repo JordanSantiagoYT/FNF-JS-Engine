@@ -145,7 +145,7 @@ class FreeplayState extends MusicBeatState
     scoreText = new FlxText(FlxG.width * 0.7, 5, 0, "", 32);
     scoreText.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, RIGHT);
 
-    scoreBG = new FlxSprite(scoreText.x - 6, 0).makeGraphic(1, 66, 0xFF000000);
+    scoreBG = new FlxSprite(scoreText.x - 6, 0).makeSolid(1, 66, 0xFF000000);
     scoreBG.alpha = 0.6;
     add(scoreBG);
 
@@ -155,7 +155,7 @@ class FreeplayState extends MusicBeatState
 
     add(scoreText);
 
-    missingTextBG = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
+    missingTextBG = new FlxSprite().makeSolid(FlxG.width, FlxG.height, FlxColor.BLACK);
     missingTextBG.alpha = 0.6;
     missingTextBG.visible = false;
     add(missingTextBG);

@@ -456,7 +456,7 @@ class Note extends FlxSprite
 		{
 			flipY = strum.downScroll;
 			final stepLen:Float = (isSustainNote && sustainStepCrochet > 0) ? sustainStepCrochet : Conductor.stepCrochet;
-			scale.set(0.7, animation != null && animation.curAnim != null && animation.curAnim.name.endsWith('end') ? 1 : stepLen * 0.0105 * (songSpeed * multSpeed) * sustainScale);
+			scale.set(0.7, isSustainEnd ? 1 : stepLen * 0.0105 * (songSpeed * multSpeed) * sustainScale);
 
 			if (PlayState.isPixelStage)
 			{
