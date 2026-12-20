@@ -324,6 +324,9 @@ class Project extends HXProject
 		// Enable OpenFL's error handler. Required for the crash logger.
 		setHaxedef("openfl-enable-handle-error");
 
+		// Enable OpenFL's experimental event-pooling flag. Fixes the broken event allocation.
+		setHaxedef("openfl_pool_events");
+
 		// Enable stack trace tracking. Good for debugging but has a (minor) performance impact. (and also the crash handler)
 		setHaxedef("HXCPP_CHECK_POINTER");
 		setHaxedef("HXCPP_STACK_LINE");
@@ -341,7 +344,8 @@ class Project extends HXProject
 		setHaxedef("HXCPP_GC_BIG_BLOCKS");
 
         // HXCPP configuration options
-        setHaxedef("HXCPP_GC_GENERATIONAL");
+		//If Tracy is enabled, this has to be turned off because it isn't supported
+        if (!FEATURE_DEBUG_TRACY.isEnabled(this)) setHaxedef("HXCPP_GC_GENERATIONAL");
         setHaxedef("HXCPP_GC_DYNAMIC_SIZE");
         setHaxedef("HXCPP_CPP17");
         // setHaxedef("HXCPP_ALIGN_ALLOC");
