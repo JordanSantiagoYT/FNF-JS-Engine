@@ -55,6 +55,7 @@ import flixel.graphics.frames.FlxAtlasFrames;
 import flixel.FlxObject;
 import flixel.util.FlxSave;
 import flixel.util.FlxStringUtil;
+import flixel.system.FlxAssets.FlxShader;
 
 //others
 import openfl.display.BitmapData;
@@ -65,7 +66,7 @@ import lime.utils.Assets;
 import haxe.Json;
 
 // utils
-import utils.*;
+import backend.utils.*;
 
 using StringTools;
 #end

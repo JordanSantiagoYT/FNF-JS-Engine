@@ -3,6 +3,7 @@ package;
 import flixel.animation.FlxAnimationController;
 import flixel.graphics.FlxGraphic;
 import flixel.graphics.frames.FlxFramesCollection;
+import flixel.system.FlxAssets;
 import haxe.io.Bytes;
 import haxe.io.Path;
 import lime.media.AudioBuffer;
@@ -13,9 +14,6 @@ import openfl.geom.Rectangle;
 import openfl.media.Sound;
 import openfl.system.System;
 import openfl.utils.AssetType;
-#if cpp
-import cpp.vm.Gc;
-#end
 
 @:access(openfl.display.BitmapData)
 // @:nullSafety // not yet
@@ -158,20 +156,17 @@ class Paths
     'assets/shared/music/tea-time.$SOUND_EXT',
   ];
   
+  // currently pixels offloaded to the GPU can't be read, so this prevents any textures or whatever from being uploaded there
   public static var pixelReadExclusions:Array<String> = ['images/noteColorMenu/palette.png'];
 
   @:noCompletion private inline static function _gc(major:Bool)
   {
-    #if cpp
-    Gc.run(major);
-    #end
+    MemoryUtil.collect(major);
   }
 
   @:noCompletion public inline static function compress()
   {
-    #if cpp
-    Gc.compact();
-    #end
+    MemoryUtil.compact();
   }
 
   public inline static function gc(major:Bool = false, repeat:Int = 1)
@@ -187,7 +182,7 @@ class Paths
     for (key in currentTrackedAssets.keys())
     {
       // if it is not currently contained within the used local assets
-      if (!localTrackedAssets.contains(key) && !dumpExclusions.contains(key))
+      if (!localTrackedAssets.exists(key) && !dumpExclusions.contains(key))
       {
         destroyGraphic(currentTrackedAssets.get(key)); // get rid of the graphic
         currentTrackedAssets.remove(key); // and remove the key from local cache map
@@ -199,7 +194,7 @@ class Paths
   }
 
   // define the locally tracked assets
-  public static var localTrackedAssets:Array<String> = [];
+  public static var localTrackedAssets:Map<String, Bool> = [];
 
   @:access(flixel.system.frontEnds.BitmapFrontEnd._cache)
   public static function clearStoredMemory(?cleanUnused:Bool = false)
@@ -212,7 +207,7 @@ class Paths
     // clear all sounds that are cached
     for (key in currentTrackedSounds.keys())
     {
-      if (!localTrackedAssets.contains(key) && !dumpExclusions.contains(key) && key != null)
+      if (!localTrackedAssets.exists(key) && !dumpExclusions.contains(key) && key != null)
       {
         // trace('test: ' + dumpExclusions, key);
         Assets.cache.clear(key);
@@ -420,34 +415,43 @@ class Paths
       if (FileSystem.exists(Paths.modFolders('songs/' + songKey + '.$SOUND_EXT'))
         || FileSystem.exists('assets/songs/' + songKey + '.$SOUND_EXT'))
       {
-        var voices = returnSound('songs', songKey);
+        var voices = returnSound('songs', songKey, null, false);
         return voices;
       }
     }
     var songKey:String = '${formatToSongPath(song)}/Voices';
     if (postfix != null) songKey += '-' + postfix;
-    var voices = returnSound('songs', songKey);
+    var voices = returnSound('songs', songKey, null, false);
     return voices;
   }
 
-  // Loads the instrumental. Crucial for generateSong
-  static public function inst(song:String, ?difficulty:String = ''):Any
+  // Loads the instrumental (or provides the path for it if getPath is true). Crucial for generateSong and checking if a song exists.
+  static public function inst(song:String, ?difficulty:String = '', ?getPath:Bool = false):Any
   {
-    var formattedDifficulty:String = formatToSongPath(difficulty);
-    if (difficulty.contains(' ')) difficulty = formattedDifficulty;
-    if (difficulty != null)
-    {
-      var songKey:String = '${formatToSongPath(song)}/Inst-$difficulty';
-      if (FileSystem.exists(Paths.modFolders('songs/' + songKey + '.$SOUND_EXT'))
-        || FileSystem.exists('assets/songs/' + songKey + '.$SOUND_EXT'))
+      var formattedDifficulty:String = formatToSongPath(difficulty);
+      if (difficulty.contains(' ')) difficulty = formattedDifficulty;
+
+      if (difficulty != null)
       {
-        var inst = returnSound('songs', songKey);
-        return inst;
+          var songKey:String = '${formatToSongPath(song)}/Inst-$difficulty';
+
+          var modPath = Paths.modFolders('songs/' + songKey + '.$SOUND_EXT');
+          var assetPath = 'assets/songs/' + songKey + '.$SOUND_EXT';
+
+          if (FileSystem.exists(modPath) || FileSystem.exists(assetPath))
+          {
+              if (getPath) return FileSystem.exists(modPath) ? modPath : assetPath;
+              return returnSound('songs', songKey);
+          }
       }
-    }
-    var songKey:String = '${formatToSongPath(song)}/Inst';
-    var inst = returnSound('songs', songKey);
-    return inst;
+
+      var songKey:String = '${formatToSongPath(song)}/Inst';
+      var modPath = Paths.modFolders('songs/' + songKey + '.$SOUND_EXT');
+      var assetPath = 'assets/songs/' + songKey + '.$SOUND_EXT';
+
+      if (getPath) return FileSystem.exists(modPath) ? modPath : assetPath;
+
+      return returnSound('songs', songKey);
   }
 
   static public function playMenuMusic(force:Bool = false, volume:Float = 1):Void
@@ -505,11 +509,15 @@ class Paths
   {
     key = 'images/$key' + '.png';
     var bitmap:BitmapData = null;
-    if (currentTrackedAssets.exists(key))
+    final cached:FlxGraphic = currentTrackedAssets.get(key);
+
+    if (cached != null && !cached.isDestroyed)
     {
-      localTrackedAssets.push(key);
-      return currentTrackedAssets.get(key);
+      localTrackedAssets.set(key, true);
+      return cached;
     }
+
+    currentTrackedAssets.remove(key);
     return cacheBitmap(key, parentFolder, bitmap);
   }
 
@@ -552,7 +560,7 @@ class Paths
     graph.destroyOnNoUse = false;
 
     currentTrackedAssets.set(key, graph);
-    localTrackedAssets.push(key);
+    localTrackedAssets.set(key, true);
     return graph;
   }
 
@@ -761,7 +769,7 @@ class Paths
   public static var currentTrackedSounds:Map<String, Sound> = [];
 
   // Returns sounds which is useful for all the sfx
-  public static function returnSound(path:String, key:String, ?library:String, stream:Bool = false)
+  public static function returnSound(path:String, key:String, ?library:String, ?beepOnNull:Bool = true, ?stream:Bool = false)
   {
     var sound:Sound = null;
     var file:String = null;
@@ -770,9 +778,10 @@ class Paths
     file = modsSounds(path, key);
     if (currentTrackedSounds.exists(file))
     {
-      localTrackedAssets.push(file);
+      localTrackedAssets.set(key, true);
       return currentTrackedSounds.get(file);
-    } else if (FileSystem.exists(file))
+    }
+	else if (FileSystem.exists(file))
     {
       #if lime_vorbis
       if (stream) sound = Sound.fromAudioBuffer(AudioBuffer.fromVorbisFile(VorbisFile.fromFile(file)));
@@ -792,7 +801,8 @@ class Paths
       {
         throw 'Cannot load sound file: $file\nMake sure it is a properly encoded .ogg file.\nError: $e';
       }
-    } else
+    }
+	else
     #end
     {
       // I hate this so god damn much
@@ -801,7 +811,7 @@ class Paths
       if (path == 'songs') gottenPath = 'songs:' + gottenPath;
       if (currentTrackedSounds.exists(file))
       {
-        localTrackedAssets.push(file);
+        localTrackedAssets.set(key, true);
         return currentTrackedSounds.get(file);
       } else if (OpenFlAssets.exists(gottenPath, SOUND))
       {
@@ -815,12 +825,20 @@ class Paths
 
     if (sound != null)
     {
-      localTrackedAssets.push(file);
+      localTrackedAssets.set(key, true);
       currentTrackedSounds.set(file, sound);
       return sound;
     }
+	
+    if (beepOnNull)
+    {
+	  trace('SOUND NOT FOUND: $key, PATH: $path');
+	  FlxG.log.error('SOUND NOT FOUND: $key, PATH: $path');
+	  return FlxAssets.getSound('flixel/sounds/beep');
+    }
+    else 
+		trace('oh no sound is returning null NOOOO ($file)');
 
-    trace('oh no its returning null NOOOO ($file)');
     return null;
   }
 
@@ -1008,26 +1026,30 @@ class Paths
 			var metadataContent:String = optionalText('$cacheKey/metadata.json');
 
 			if (spriteJson != null) {
-				spritemaps.push({source: image(folder), json: resolveJson(spriteJson)});
-			} else {
-				for (i in 0...10) {
-					var st:String = (i == 0) ? '' : '$i';
-					var json:String = optionalText('$cacheKey/spritemap$st.json');
-					if (json == null) continue;
-					var graphic = image('$folder/spritemap$st');
-					if (graphic == null) {
-						trace('Paths.loadAnimateAtlas: spritemap$st.json found but image is missing for "$cacheKey".');
-						continue;
-					}
-					spritemaps.push({source: graphic, json: json});
-				}
-				if (spritemaps.length == 0) {
-					trace('Paths.loadAnimateAtlas: no spritemap*.json found under "$cacheKey".');
-					return;
-				}
-				
-				spr.frames = animate.FlxAnimateFrames.fromAnimate(animationContent, spritemaps, metadataContent, cacheKey, unique, settings);
-			}
+        spritemaps.push({source: image(folder), json: resolveJson(spriteJson)});
+      } else {
+        for (i in 0...10) {
+          var st:String = (i == 0) ? '' : '$i';
+          var json:String = optionalText('$cacheKey/spritemap$st.json');
+          if (json == null) continue;
+
+          var graphic = image('$folder/spritemap$st');
+          if (graphic == null) {
+            trace('Paths.loadAnimateAtlas: spritemap$st.json found but image is missing for "$cacheKey".');
+            continue;
+          }
+
+          spritemaps.push({source: graphic, json: json});
+        }
+
+        if (spritemaps.length == 0) {
+          trace('Paths.loadAnimateAtlas: no spritemap*.json found under "$cacheKey".');
+          return;
+        }
+      }
+
+      if (spr != null)
+        spr.frames = animate.FlxAnimateFrames.fromAnimate(animationContent, spritemaps, metadataContent, cacheKey, unique, settings);
 		} 
 		else 
 		{

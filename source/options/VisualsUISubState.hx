@@ -258,6 +258,15 @@ class VisualsUISubState extends BaseOptionsMenu
     option.minValue = 1;
     option.maxValue = 1000;
     addOption(option);
+
+    var option:Option = new Option('FPS Counter Outline',
+			'If checked, your FPS Counter gets a black outline around it. Increases its readability.',
+			'fpsOutline',
+			'bool',
+			false);
+
+    option.onChange = onChangeFPSOutline;
+		addOption(option);
     #end
 
     final option:Option = new Option('Show RAM Usage', "If checked, the game will show your RAM usage.", 'showRamUsage', 'bool', true);
@@ -393,6 +402,11 @@ class VisualsUISubState extends BaseOptionsMenu
   function onChangeFPSCounter()
   {
     if (Main.fpsVar != null) Main.fpsVar.visible = ClientPrefs.showFPS;
+  }
+
+  public static function onChangeFPSOutline()
+  {
+    Main.fpsVar.applyOutline(ClientPrefs.fpsOutline);
   }
 
   function updateFPSText()

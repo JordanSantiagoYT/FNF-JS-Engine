@@ -3,6 +3,7 @@ package debug;
 import debug.mem.GetTotalMemory;
 import lime.system.System as LimeSystem;
 import openfl.events.Event;
+import openfl.filters.DropShadowFilter;
 import openfl.text.TextField;
 import openfl.text.TextFormat;
 import openfl.text.TextFormatAlign;
@@ -30,6 +31,8 @@ class FPSCounter extends TextField
 
   public var align(default, set):TextFormatAlign;
 
+  var outlineFilters:Array<openfl.filters.BitmapFilter> = [for (i in 0...4) new DropShadowFilter(1, i * 90, 0x000000, 1, 0, 0, 1, 1)];
+
   public function new(x:Float = 10, y:Float = 10, color:Int = 0x00000000)
   {
     super();
@@ -48,6 +51,8 @@ class FPSCounter extends TextField
     _previousTime = Main.getTime();
     times = [];
 
+    applyOutline(ClientPrefs.fpsOutline);
+
     FlxG.signals.gameResized.add(function(w, h) {
       align = align;
     });
@@ -62,10 +67,6 @@ class FPSCounter extends TextField
   var timeColor:Float = 0.0;
   var _lastRainbowPhase:Float = -1.0;
 
-  var fpsMultiplier:Float = 1.0;
-
-  var now:Float = 0;
-
   // Event Handlers
   private function onEnterFrame(e:Event):Void
   {
@@ -75,23 +76,13 @@ class FPSCounter extends TextField
     final deltaTime = Math.max(now - _previousTime, 0);
     _previousTime = now;
     times.push(now);
-		while (times[0] < now - 1000)
-			times.shift();
+		// shift() is a memmove, at something like 5k fps that's a lot of them per second
+		var old = 0;
+		while(old < times.length && times[old] < now - 1000) old++;
+		if(old > 0) times.splice(0, old);
 
     if (deltaTimeout >= 1000 / ClientPrefs.fpsRate)
     {
-      var multiplier:Float = 1.0;
-
-      if (Std.isOfType(FlxG.state, PlayState) && !PlayState.instance.trollingMode)
-      {
-        try
-        {
-          multiplier = PlayState.instance.playbackRate;
-        }
-        catch (e:Dynamic)
-          multiplier = 1.0;
-      }
-
       currentFPS = times.length;
       currentFPS = Math.min(currentFPS, FlxG.drawFramerate);
 
@@ -115,7 +106,7 @@ class FPSCounter extends TextField
         var newColor:Int = FlxColor.fromHSB(timeColor, 1, 1);
         if (newColor != textColor) textColor = newColor;
       }
-    } else
+    } else if (!ClientPrefs.uncappedFPS)
     {
       var newColor:Int = textColor;
       if (currentFPS <= ClientPrefs.framerate / 4) newColor = 0xFFFF0000;
@@ -168,5 +159,10 @@ class FPSCounter extends TextField
         autoSize = RIGHT;
         RIGHT;
     }
+  }
+
+  public function applyOutline(enabled:Bool = false)
+  {
+    filters = enabled ? outlineFilters : [];
   }
 }

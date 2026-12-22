@@ -421,6 +421,7 @@ class TitleState extends MusicBeatState
       switch (sickBeats)
       {
         case 1:
+          FlxG.sound.music.time = 0;
           FlxG.sound.music.fadeIn(4, 0, 0.7);
         case 2:
           createCoolText(['JS Engine by'], 15);

@@ -31,7 +31,11 @@ class StrumNote extends FlxSprite
 	}
 
 	public function new(x:Float, y:Float, leData:Int, player:Int, ?inEditor:Bool = false) {
-		rgbShader = new RGBShaderReference(this, Note.initializeGlobalRGBShader(leData));
+		rgbShader = new RGBShaderReference(
+			this,
+			RGBPalettePool.getDefault(leData, PlayState.isPixelStage)
+				?? Note.initializeGlobalRGBShader(leData)
+		);
 		rgbShader.enabled = false;
 		if(PlayState.SONG != null && PlayState.SONG.disableNoteRGB || !ClientPrefs.enableColorShader) useRGBShader = false;
 
@@ -169,11 +173,15 @@ class StrumNote extends FlxSprite
 			centerOffsets();
 			centerOrigin();
 		}
-		if(useRGBShader)
-		{
+		
+		if (useRGBShader) {
 			rgbShader.enabled = (animation.curAnim != null && animation.curAnim.name != 'static');
-			if (r != null && g != null && b != null) updateRGBColors(r, g, b);
-		} else if (!useRGBShader && rgbShader != null) rgbShader.enabled = false;
+
+			if (r != null && g != null && b != null)
+				updateRGBColors(r, g, b);
+		} else if (rgbShader != null) {
+			rgbShader.enabled = false;
+		}
 	}
 	public function updateNoteSkin(noteskin:String) {
 			if (texture == "noteskins/" + noteskin || noteskin == ogNoteskin || texture == noteskin) return; //if the noteskin to change to is the same as before then don't update it

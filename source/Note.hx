@@ -1,7 +1,6 @@
 package;
 
 import backend.NoteTypesConfig;
-import play.objects.SustainSplash;
 import shaders.RGBPalette.RGBShaderReference;
 import shaders.RGBPalette;
 
@@ -27,6 +26,7 @@ typedef EventNote = {
 	public var isSustainNote:Bool = false;
 	public var isSustainEnd:Bool = false;
 	public var sustainLength:Float = 0;
+	@:optional public var sustainStepCrochet:Float = 0;
 	public var parentST:Float = 0;
 	public var parentSL:Float = 0;
 	public var hitHealth:Float = 0;
@@ -90,11 +90,14 @@ class Note extends FlxSprite
 	public var ignoreNote:Bool = false;
 	public var hitByOpponent:Bool = false; //For Opponent notes
 
+	public var pendingKill:Bool = false; //Replaces an array.contains() scan per note per frame.
+
 	public var blockHit:Bool = false; // only works for player
 
 	public var noteDensity:Float = 1;
 
 	public var sustainLength:Float = 0;
+	public var sustainStepCrochet:Float = 0;
 	public var isSustainNote:Bool = false;
 	public var isSustainEnd:Bool = false;
 	public var noteType(default, set):String = null;
@@ -131,9 +134,8 @@ class Note extends FlxSprite
 		b: -1,
 		a: 1
 	};
-	public var noteHoldSplash:SustainSplash;
-
 	// Lua shit
+	@:keep
 	public var noteSplashDisabled:Bool = false;
 
 	public var offsetX:Float = 0;
@@ -453,7 +455,8 @@ class Note extends FlxSprite
 		if (isSustainNote)
 		{
 			flipY = strum.downScroll;
-			scale.set(0.7, animation != null && animation.curAnim != null && animation.curAnim.name.endsWith('end') ? 1 : Conductor.stepCrochet * 0.0105 * (songSpeed * multSpeed) * sustainScale);
+			final stepLen:Float = (isSustainNote && sustainStepCrochet > 0) ? sustainStepCrochet : Conductor.stepCrochet;
+			scale.set(0.7, isSustainEnd ? 1 : stepLen * 0.0105 * (songSpeed * multSpeed) * sustainScale);
 
 			if (PlayState.isPixelStage)
 			{
@@ -461,6 +464,12 @@ class Note extends FlxSprite
 				scale.x *= PlayState.daPixelZoom;
 			}
 			updateHitbox();
+		}
+
+		if(copyScaleX)
+		{
+			scale.x = strum.scale.x;
+			if (isSustainNote) updateHitbox();
 		}
 
 		distance = (0.45 * (Conductor.songPosition - strumTime) * songSpeed * multSpeed);
@@ -472,36 +481,30 @@ class Note extends FlxSprite
 		if(copyAlpha)
 			alpha = strum.alpha * multAlpha;
 
-		if(copyX)
-			x = strum.x + offsetX + Math.cos(strum.direction * Math.PI / 180) * distance;
+		if (copyX)
+			x = strum.x + (strum.width - width) / 2 + offsetX + Math.cos(strum.direction * Math.PI / 180) * distance;
 
-		if(copyY)
+		if (copyY)
 		{
-			y = strum.y + offsetY + (!isSustainNote || strum.downScroll ? 0 : 55) + Math.sin(strum.direction * Math.PI / 180) * distance;
+			final centerY = (isSustainNote || PlayState.isPixelStage) ? 0 : (strum.height - height) / 2;
+			y = strum.y + offsetY + centerY + (!isSustainNote || strum.downScroll ? 0 : 55) + Math.sin(strum.direction * Math.PI / 180) * distance;
+
 			if(strum.downScroll && isSustainNote)
 			{
 				if(PlayState.isPixelStage)
 				{
 					y -= PlayState.daPixelZoom * 9.5;
 				}
-				y -= (frameHeight * scale.y) - (Note.swagWidth / 2);
+				y -= (frameHeight * scale.y) - (strum.height / 2);
 			}
 		}
 
-		if(copyScaleX)
-		{
-			scale.x = strum.scale.x;
-			if (isSustainNote) updateHitbox();
-		}
-		if(copyScaleY && !isSustainNote)
-		{
-			scale.y = strum.scale.y;
-		}
+		if(copyScaleY && !isSustainNote) scale.y = strum.scale.y;
 	}
 
 	public function clipToStrumNote(myStrum:StrumNote)
 	{
-		final center:Float = myStrum.y + offsetY + Note.swagWidth / 2;
+		final center:Float = myStrum.y + offsetY + myStrum.height / 2;
 		if (!isSustainNote || (!mustPress && ignoreNote) ||
 			(mustPress && !wasGoodHit && canBeHit)) return;
 
@@ -596,16 +599,18 @@ class Note extends FlxSprite
 
 	// this is used for note recycling
 	// or was before I removed the option, now it's just kept for reasons
-	var firstOffX = false;
 	var shouldCenterOffsets:Bool = true;
 	public function setupNoteData(chartNoteData:PreloadedChartNote):Void
 	{
 		var ns = chartNoteData.noteskin ?? "";
 		var tx = chartNoteData.texture ?? "";
 
-		wasGoodHit = hitByOpponent = tooLate = canBeHit = false; // Don't make an update call of this for the note group
+		wasGoodHit = hitByOpponent = tooLate = canBeHit = pendingKill = false; // Don't make an update call of this for the note group
 
-		if (ns.length > 0 && ns != texture) {
+		rating = 'unknown';
+		ratingMod = 0;
+		
+		if (ns.length > 0 && 'noteskins/' + ns != texture) {
 			texture = 'noteskins/' + ns;
 			useRGBShader = false;
 		}
@@ -636,7 +641,10 @@ class Note extends FlxSprite
 		if (isSustainNote) {
 			parentST = chartNoteData.parentST;
 			parentSL = chartNoteData.parentSL;
+			sustainStepCrochet = chartNoteData.sustainStepCrochet ?? 0;
 		}
+
+		earlyHitMult = chartNoteData.isSustainNote ? 0.5 : 1;
 
 		hitHealth = chartNoteData.hitHealth;
 		missHealth = chartNoteData.missHealth;
@@ -664,14 +672,11 @@ class Note extends FlxSprite
 			noteSplashData.texture = 'noteSplashes/HURTnoteSplashes';
 		}
 
+		offsetX = 0;
+		_lastNoteOffX = 0;
 		if (PlayState.isPixelStage)
 		{
 			@:privateAccess reloadNote(texture);
-			if (isSustainNote && !firstOffX)
-			{
-				firstOffX = true;
-				offsetX += 30;
-			}
 		}
 
 		if (!changeSize && !PlayState.isPixelStage)
@@ -682,27 +687,18 @@ class Note extends FlxSprite
 		}
 
 		if (isSustainNote) {
-			offsetX += width / 2;
 			copyAngle = false;
 			animation.play(colArray[noteData] + (chartNoteData.isSustainEnd ? 'holdend' : 'hold'));
-			updateHitbox();
-			offsetX -= width / 2;
-
 			if (!PlayState.isPixelStage)
 				sustainScale = Note.SUSTAIN_SIZE / frameHeight;
-
-			updateHitbox();
 		}
 		else {
 			animation.play(colArray[noteData] + 'Scroll');
 			if (!copyAngle) copyAngle = true;
-			offsetX = 0; //Just in case we recycle a sustain note to a regular note
-			if (useRGBShader && shouldCenterOffsets)
-			{
-				centerOffsets();
-				centerOrigin();
-			}
 		}
+
+		if (!PlayState.isPixelStage)
+			updateHitbox();
 		angle = 0;
 
 		clipRect = null;

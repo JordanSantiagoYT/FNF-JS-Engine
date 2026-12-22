@@ -63,10 +63,13 @@ class Character extends FlxSprite
 	public var specialAnim:Bool = false;
 	public var animationNotes:Array<Dynamic> = [];
 	public var stunned:Bool = false;
-	public var singDuration:Float = 4; //Multiplier of how long a character holds the sing pose
+	public var singDuration:Float = 4; //Multiplier of how long a character holds the sing pose 
 	public var idleSuffix:String = '';
 	public var danceIdle:Bool = false; //Character use "danceLeft" and "danceRight" instead of "idle"
 	public var skipDance:Bool = false;
+
+	//Conductor step crochet multiplier. 
+	public var holdTimerLimit:Float = 0.0011;
 
 	public var healthIcon:String = 'face';
 	public var animationsArray:Array<AnimArray> = [];
@@ -114,7 +117,6 @@ class Character extends FlxSprite
 		curCharacter = character;
 		this.isPlayer = isPlayer;
 		antialiasing = ClientPrefs.globalAntialiasing;
-		var library:String = null;
 		switch (curCharacter)
 		{
 			//case 'your character name in case you want to hardcode them instead':
@@ -308,13 +310,15 @@ class Character extends FlxSprite
 				}
 				heyTimer = 0;
 			}
-		} else if(specialAnim && isAnimationFinished())
+		} 
+		else if(specialAnim && isAnimationFinished())
 		{
 			specialAnim = false;
 			dance();
 		}
 		else if (getAnimationName().endsWith('miss') && isAnimationFinished())
 		{
+			trace('character dancing after miss');
 			dance();
 			finishAnimation();
 		}
@@ -334,32 +338,22 @@ class Character extends FlxSprite
 				if(isAnimationFinished()) playAnim(animation.curAnim.name, false, false, animation.curAnim.frames.length - 3);
 		}
 
-		if (!isPlayer)
+		if (getAnimationName().startsWith('sing')) 
+			holdTimer += elapsed;
+		else 
+			holdTimer = 0;
+		
+		if (holdTimer >= Conductor.stepCrochet
+			* (holdTimerLimit / (PlayState.instance?.playbackRate ?? 1))
+			* singDuration
+			* (PlayState.instance?.singDurMult ?? 1))
 		{
-			if (!PlayState.opponentChart || curCharacter.startsWith('gf')) {
-				if (getAnimationName().startsWith('sing')) holdTimer += elapsed;
-
-				if (holdTimer >= Conductor.stepCrochet * (0.0011 / (FlxG.sound.music != null ? FlxG.sound.music.pitch : 1)) * singDuration * (PlayState.instance != null ? PlayState.instance.singDurMult : 1))
-				{
-					dance();
-					holdTimer = 0;
-				}
-			} else {
-				if (getAnimationName().startsWith('sing'))
-				{
-					holdTimer += elapsed;
-				}
-				else
-					holdTimer = 0;
-
-				if (getAnimationName().endsWith('miss') && isAnimationFinished() && !debugMode)
-					dance();
-			}
+			dance();
+			holdTimer = 0;
 		}
 
-
 		anim = getAnimationName();
-		if(isAnimationFinished() && animOffsets.exists('$anim-loop'))
+		if(isAnimationFinished() && hasAnimation('$anim-loop'))
 			playAnim('$anim-loop');
 
 		super.update(elapsed);
@@ -416,20 +410,19 @@ class Character extends FlxSprite
 
 	public function dance()
 	{
-		if (!debugMode && !skipDance && !specialAnim)
-		{
-			if(danceIdle)
-			{
-				danced = !danced;
+		if (debugMode || specialAnim || skipDance) return;
 
-				if (danced)
-					inline playAnim('danceRight' + idleSuffix);
-				else
-					inline playAnim('danceLeft' + idleSuffix);
-			}
-			else if(animation.getByName('idle' + idleSuffix) != null) {
-					inline playAnim('idle' + idleSuffix);
-			}
+		if(danceIdle)
+		{
+			danced = !danced;
+
+			if (danced)
+				inline playAnim('danceRight' + idleSuffix);
+			else
+				inline playAnim('danceLeft' + idleSuffix);
+		}
+		else if(animation.getByName('idle' + idleSuffix) != null) {
+			inline playAnim('idle' + idleSuffix);
 		}
 	}
 
@@ -584,11 +577,6 @@ class Boyfriend extends Character
 		if (ClientPrefs.ffmpegMode) elapsed = 1 / ClientPrefs.targetFPS;
 		if (!debugMode && animation.curAnim != null)
 		{
-			if (animation.curAnim.name.startsWith('sing'))
-				holdTimer += elapsed;
-			else
-				holdTimer = 0;
-
 			if (animation.curAnim.name.endsWith('miss') && isAnimationFinished() && !debugMode)
 				playAnim('idle', true, false, 10);
 

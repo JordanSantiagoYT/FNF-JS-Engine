@@ -1,4 +1,4 @@
-package utils;
+package backend.utils;
 
 /*
     This is some cool system shit!

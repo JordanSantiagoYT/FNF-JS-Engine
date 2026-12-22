@@ -25,7 +25,6 @@ class BuildingEffect
 
   public function addAlpha(alpha:Float)
   {
-    trace(shader.alphaShit.value[0]);
     shader.alphaShit.value[0] += alpha;
   }
 
@@ -276,7 +275,7 @@ class GrainEffect extends Effect
     shader.grainsize.value = [grainsize];
     shader.lockAlpha.value = [lockAlpha];
     shader.uTime.value = [FlxG.random.float(0, 8)];
-    PlayState.instance.shaderUpdates.push(update);
+    registerUpdate(update);
   }
 
   public function update(elapsed)
@@ -453,13 +452,16 @@ class VCRDistortionEffect extends Effect
     shader.vignetteMoving.value = [vignetteMoving];
     shader.glitchModifier.value = [glitchFactor];
     shader.iResolution.value = [Lib.current.stage.stageWidth, Lib.current.stage.stageHeight];
-    PlayState.instance.shaderUpdates.push(update);
+    registerUpdate(update);
   }
 
   public function update(elapsed:Float)
   {
     shader.iTime.value[0] += elapsed;
-    shader.iResolution.value = [Lib.current.stage.stageWidth, Lib.current.stage.stageHeight];
+    final w = Lib.current.stage.stageWidth;
+    final h = Lib.current.stage.stageHeight;
+    final res = shader.iResolution.value;
+    if (res == null || res[0] != w || res[1] != h) shader.iResolution.value = [w, h];
   }
 
   public function setVignette(state:Bool)
@@ -1092,7 +1094,7 @@ class GlitchEffect extends Effect
     this.waveSpeed = waveSpeed;
     this.waveFrequency = waveFrequency;
     this.waveAmplitude = waveAmplitude;
-    PlayState.instance.shaderUpdates.push(update);
+    registerUpdate(update);
   }
 
   public function update(elapsed:Float):Void
@@ -1136,7 +1138,7 @@ class DistortBGEffect extends Effect
     this.waveFrequency = waveFrequency;
     this.waveAmplitude = waveAmplitude;
     shader.uTime.value = [0.0];
-    PlayState.instance.shaderUpdates.push(update);
+    registerUpdate(update);
   }
 
   public function update(elapsed:Float):Void
@@ -1244,7 +1246,7 @@ class PulseEffect extends Effect
     shader.enabled = false;
     shader.time = 0;
 
-    PlayState.instance.shaderUpdates.push(update);
+    registerUpdate(update);
   }
 
   public function update(elapsed:Float):Void
@@ -1478,48 +1480,22 @@ class PulseShader extends ErrorHandledRuntimeShader
   }
 }
 
-class BlockedGlitchEffect
+class BlockedGlitchEffect extends Effect
 {
   public var shader(default, null):BlockedGlitchShader = new BlockedGlitchShader();
 
   public var time(default, set):Float = 0;
-  public var resolution(default, set):Float = 0;
-  public var colorMultiplier(default, set):Float = 0;
-  public var hasColorTransform(default, set):Bool = false;
 
-  public function new(res:Float, time:Float, colorMultiplier:Float, colorTransform:Bool):Void
+  public function new(time:Float):Void
   {
     set_time(time);
-    set_resolution(res);
-    set_colorMultiplier(colorMultiplier);
-    set_hasColorTransform(colorTransform);
-    if (PlayState.instance != null) PlayState.instance.shaderUpdates.push(update);
+    registerUpdate(update);
   }
 
   public function update(elapsed:Float):Void
   {
     if (shader.time.value == null) shader.time.value = [time];
     shader.time.value[0] += elapsed;
-  }
-
-  public function set_resolution(v:Float):Float
-  {
-    resolution = v;
-    shader.screenSize.value = [resolution, resolution];
-    return this.resolution;
-  }
-
-  function set_hasColorTransform(value:Bool):Bool
-  {
-    this.hasColorTransform = value;
-    shader.hasColorTransform.value = [hasColorTransform];
-    return hasColorTransform;
-  }
-
-  function set_colorMultiplier(value:Float):Float
-  {
-    this.colorMultiplier = value;
-    return this.colorMultiplier;
   }
 
   function set_time(value:Float):Float
@@ -1539,9 +1515,6 @@ class BlockedGlitchShader extends FlxShader
     // ---- gllock required fields -----------------------------------------------------------------------------------------
     #define RATE 0.75
     uniform float time;
-    uniform float end;
-    uniform sampler2D imageData;
-    uniform vec2 screenSize;
     // ---------------------------------------------------------------------------------------------------------------------
 
     float rand(vec2 co){
@@ -1587,7 +1560,7 @@ class WiggleEffectLua extends Effect
     this.verticalStrength = verticalStrength;
     this.horizontalStrength = horizontalStrength;
     this.effectType = effectTypeFromString(typeOfEffect);
-    PlayState.instance.shaderUpdates.push(update);
+    registerUpdate(update);
   }
 
   public function update(elapsed:Float):Void
@@ -1653,8 +1626,34 @@ class WiggleEffectLua extends Effect
 
 class Effect
 {
+  var updateFn:Float->Void;
+  var updating:Bool = false;
+
+  function registerUpdate(fn:Float->Void):Void
+  {
+    updateFn = fn;
+    resumeUpdates();
+  }
+
+  public function resumeUpdates():Void
+  {
+    if (updateFn == null || updating || PlayState.instance == null) return;
+    PlayState.instance.shaderUpdates.push(updateFn);
+    updating = true;
+  }
+
+  public function suspendUpdates():Void
+  {
+    if (!updating) return;
+    if (PlayState.instance != null) PlayState.instance.shaderUpdates.remove(updateFn);
+    updating = false;
+  }
+
   public function setValue(shader:FlxShader, variable:String, value:Float)
   {
-    Reflect.setProperty(Reflect.getProperty(shader, variable), 'value', [value]);
+    final param:Dynamic = Reflect.getProperty(shader, variable);
+    final values:Array<Dynamic> = param.value;
+    if (values != null && values.length == 1) values[0] = value;
+    else param.value = [value];
   }
 }

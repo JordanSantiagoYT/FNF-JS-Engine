@@ -87,7 +87,7 @@ class OptionsState extends MusicBeatState
     camFollowPos = new FlxObject(0, 0, 1, 1);
     add(camFollow);
     add(camFollowPos);
-    FlxG.cameras.list[FlxG.cameras.list.indexOf(subCamera)].follow(camFollowPos);
+    subCamera.follow(camFollowPos, LOCKON, 1);
 
     #if DISCORD_ALLOWED
     DiscordClient.changePresence("Options Menu", null);
@@ -139,6 +139,14 @@ class OptionsState extends MusicBeatState
     FlxG.mouse.visible = false;
   }
 
+  inline function lerpFactor(dist:Float, ?elapsed:Float = -1.0):Float
+	{
+		if (elapsed < 0)
+			elapsed = FlxG.elapsed;
+
+		return FlxMath.bound(1 - Math.pow(1 - dist, elapsed * 60), 0, 1);
+	}
+
   override function update(elapsed:Float)
   {
     super.update(elapsed);
@@ -152,9 +160,11 @@ class OptionsState extends MusicBeatState
       changeSelection(1);
     }
 
-    final lerpVal:Float = CoolUtil.clamp(elapsed * 7.5, 0, 1);
-    camFollowPos.setPosition(FlxMath.lerp(camFollowPos.x, camFollow.x, lerpVal), FlxMath.lerp(camFollowPos.y, camFollow.y, lerpVal));
+    subCamera.followLerp = 60 / FlxG.updateFramerate;
 
+    final lerpVal:Float = lerpFactor(0.125, elapsed);
+    camFollowPos.setPosition(FlxMath.lerp(camFollowPos.x, camFollow.x, lerpVal), FlxMath.lerp(camFollowPos.y, camFollow.y, lerpVal));
+      
     if (controls.BACK && !isEnteringKonamiCode)
     {
       FlxG.sound.play(Paths.sound('cancelMenu'));

@@ -25,10 +25,13 @@ class RenderingDoneSubState extends MusicBeatSubstate {
 		PlayState.stopRender();
 
 		final leDate = Date.now();
-		if (leDate.getHours() >= 6 && leDate.getHours() <= 18) {
-			FlxG.sound.playMusic(Paths.music('PeggleCreditsOST'), 0);
-		} else {
-			FlxG.sound.playMusic(Paths.music('PeggleNightsProgressOST'), 0);
+		if (leDate.getHours() >= 6 && leDate.getHours() <= 18)
+		{
+		  FlxG.sound.playMusic(Paths.music('PeggleCreditsOST'), 0);
+		}
+		else
+		{
+		  FlxG.sound.playMusic(Paths.music('PeggleNightsProgressOST'), 0);
 		}
 		FlxG.sound.music.fadeIn(2, 0, 0.5);
 
@@ -75,8 +78,8 @@ class RenderingDoneSubState extends MusicBeatSubstate {
 
 	override function update(elapsed:Float) {
 		super.update(elapsed);
-		checker.x += 0.45 / (ClientPrefs.framerate / 60);
-		checker.y += (0.16 / (ClientPrefs.framerate / 60));
+		checker.x += 0.45 * (elapsed * 60);
+		checker.y += 0.16 * (elapsed * 60);
 
 		if (controls.ACCEPT) {
 			FlxTween.tween(background, {alpha: 0}, 0.4, {ease: FlxEase.quartInOut});

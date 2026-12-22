@@ -21,7 +21,7 @@ class GameRendererSettingsSubState extends BaseOptionsMenu
     rpcTitle = 'Game Renderer Settings Menu'; // for Discord Rich Presence
 
     final option:Option = new Option('Video Rendering Mode', // Name
-      #if windows 'If checked, the game will render songs you play to an MP4.\nThey will be located in a folder inside assets called gameRenders.' #else 'If checked, the game will render each frame as a screenshot into a folder. They can then be rendered into MP4s using FFmpeg.\nThey are located in a folder called gameRenders.' #end,
+      #if desktop 'If checked, the game will render songs you play to an MP4.\nThey will be located in a folder inside assets called gameRenders.' #else 'If checked, the game will render each frame as a screenshot into a folder. They can then be rendered into MP4s using FFmpeg.\nThey are located in a folder called gameRenders.' #end,
       'ffmpegMode', 'bool', false);
     addOption(option);
 

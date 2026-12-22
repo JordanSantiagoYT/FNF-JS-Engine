@@ -53,8 +53,6 @@ class Screenshot {
 		return name;
 	}
 
-	var byteData:Bytes;
-
 	public function save(path:String = "", name:String = '') {
 		#if sys
 		getScreen();
@@ -80,7 +78,7 @@ class Screenshot {
 
 		path = target + slash + fixFilename(path + name, ClientPrefs.lossless);
 
-		byteData = image.encode(ClientPrefs.lossless ? PNG : JPEG, ClientPrefs.quality);
+		var byteData = image.encode(ClientPrefs.lossless ? PNG : JPEG, ClientPrefs.quality);
 		var f:FileOutput = sys.io.File.write(path, true);
 		if(byteData != null && f != null && FileSystem.exists(path)) {
 			f.write(byteData);

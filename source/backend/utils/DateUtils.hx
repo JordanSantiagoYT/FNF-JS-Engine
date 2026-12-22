@@ -1,4 +1,4 @@
-package utils;
+package backend.utils;
 
 // An utilties class for Date and Time related things (so we don't have to bloat CoolUtil)
 // and also because I didn't like how things weren't unified lol

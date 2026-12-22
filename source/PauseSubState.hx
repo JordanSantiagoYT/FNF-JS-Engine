@@ -217,7 +217,6 @@ class PauseSubState extends MusicBeatSubstate
 					close();
 				case 'Change Difficulty':
 					menuItems = difficultyChoices;
-					deleteSkipTimeText();
 					regenMenu();
 				case 'Toggle Practice Mode':
 					PlayState.instance.practiceMode = !PlayState.instance.practiceMode;
@@ -387,9 +386,11 @@ class PauseSubState extends MusicBeatSubstate
 	}
 
 	public function regenMenu():Void {
-		for (i in 0...grpMenuShit.members.length) {
+		deleteSkipTimeText();
+
+		while (grpMenuShit.members.length > 0)
+		{
 			var obj = grpMenuShit.members[0];
-			obj.kill();
 			grpMenuShit.remove(obj, true);
 			obj.destroy();
 		}
@@ -419,10 +420,10 @@ class PauseSubState extends MusicBeatSubstate
 
 	function updateSkipTextStuff()
 	{
-		if(skipTimeText != null || skipTimeTracker != null) {
-		skipTimeText.x = skipTimeTracker.x + skipTimeTracker.width + 60;
-		skipTimeText.y = skipTimeTracker.y;
-		skipTimeText.visible = (skipTimeTracker.alpha >= 1);
+		if(skipTimeText != null && skipTimeTracker != null) {
+			skipTimeText.x = skipTimeTracker.x + skipTimeTracker.width + 60;
+			skipTimeText.y = skipTimeTracker.y;
+			skipTimeText.visible = (skipTimeTracker.alpha >= 1);
 		}
 	}
 

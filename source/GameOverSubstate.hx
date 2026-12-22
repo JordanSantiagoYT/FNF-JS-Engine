@@ -276,7 +276,7 @@ class GameOverSubstate extends MusicBeatSubstate
 				PlayState.chartingMode = false;
 
 				Mods.loadTopMod();
-				if (PlayState.isStoryMode)
+				if (PlayState.isStoryMode && !PlayState.wasOriginallyFreeplay)
 					FlxG.switchState(new StoryMenuState());
 				else
 					FlxG.switchState(new FreeplayState());

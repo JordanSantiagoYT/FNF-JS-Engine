@@ -5,14 +5,13 @@ import flixel.graphics.FlxGraphic;
 class HealthIcon extends FlxSprite
 {
 	public var sprTracker:FlxSprite;
-	public var canBounce:Bool = false;
 	private var isPlayer:Bool = false;
 	private var char:String = '';
 
 	var initialWidth:Float = 0;
 	var initialHeight:Float = 0;
 
-	public function new(char:String = 'bf', isPlayer:Bool = false, ?allowGPU:Bool = true)
+	public function new(char:String = 'bf', isPlayer:Bool = false)
 	{
 		super();
 		this.isPlayer = isPlayer;
@@ -26,12 +25,6 @@ class HealthIcon extends FlxSprite
 
 		if (sprTracker != null)
 			setPosition(sprTracker.x + sprTracker.width + 12, sprTracker.y - 30);
-
-		if(canBounce) {
-			var mult:Float = FlxMath.lerp(1, scale.x, CoolUtil.boundTo(1 - (elapsed * 9), 0, 1));
-			scale.set(mult, mult);
-			updateHitbox();
-		}
 	}
 
 	public var iconOffsets:Array<Float> = [0, 0];
@@ -43,7 +36,7 @@ class HealthIcon extends FlxSprite
 			var name:String = 'icons/' + char;
 			if(!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-' + char; //Older versions of psych engine's support
 			if(!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-face'; //Prevents crash from missing icon
-			var iconAsset:FlxGraphic = FlxG.bitmap.add(Paths.image(name));
+			var iconAsset:FlxGraphic = Paths.image(name);
 
 			if (iconAsset == null)
 				iconAsset = Paths.image('icons/icon-face');
@@ -59,7 +52,6 @@ class HealthIcon extends FlxSprite
 			iconOffsets[1] = (height - 150) / iSize;
 			animation.add(char, [for(i in 0...frames.frames.length) i], 0, false, isPlayer);
 
-			// animation.add(char, [for(i in 0...frames.frames.length) i], 0, false, isPlayer);
 			animation.play(char);
 			this.char = char;
 
@@ -67,14 +59,6 @@ class HealthIcon extends FlxSprite
 			if(char.endsWith('-pixel')) {
 				antialiasing = false;
 			}
-		}
-	}
-
-	public function bounce() {
-		if(canBounce) {
-			var mult:Float = 1.2;
-			scale.set(mult, mult);
-			updateHitbox();
 		}
 	}
 
@@ -98,6 +82,12 @@ class HealthIcon extends FlxSprite
 				offset.y = iconOffsets[1];
 			}
 		}
+	}
+
+	override function destroy()
+	{
+		sprTracker = null;
+		super.destroy();
 	}
 
 	public function getCharacter():String {

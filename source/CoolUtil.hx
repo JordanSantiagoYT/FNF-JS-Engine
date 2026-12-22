@@ -5,15 +5,15 @@ import haxe.io.Bytes;
 import haxe.io.Path;
 import lime.app.Application;
 import shaders.RGBPalette;
+import Shaders.Effect;
 
+// TODO: start moving a lot of these out from here because it's pretty messy currently
 class CoolUtil
 {
 	public static var defaultDifficulties:Array<String> = ['Easy', 'Normal', 'Hard'];
 
 	public static var defaultDifficultiesFull:Array<String> = ['Easy', 'Normal', 'Hard', 'Erect', 'Nightmare'];
 	public static var defaultDifficulty:String = 'Normal'; // The chart that has no suffix and starting difficulty on Freeplay/Story Mode
-
-	public static var defaultDifficultyThings:Array<String> = ['Normal', 'normal'];
 
 	public static var difficulties:Array<String> = [];
 
@@ -492,6 +492,155 @@ class CoolUtil
 		for (section in song.notes) total += section.sectionNotes.length;
 
 		return total;
+	}
+
+	static final attachedEffects:haxe.ds.ObjectMap<{}, Array<Effect>> = new haxe.ds.ObjectMap();
+
+	static function trackEffect(target:Dynamic, effect:Dynamic):Void
+	{
+		if (!Std.isOfType(effect, Effect)) return;
+		var list = attachedEffects.get(target);
+		if (list == null)
+		{
+			list = [];
+			attachedEffects.set(target, list);
+		}
+		if (!list.contains(effect)) list.push(effect);
+		(cast effect : Effect).resumeUpdates();
+	}
+
+	static function replaceTracked(target:Dynamic, effect:Dynamic):Void
+	{
+		final previous = attachedEffects.get(target);
+		attachedEffects.remove(target);
+		trackEffect(target, effect);
+		if (previous != null)
+			for (old in previous) suspendIfUnused(old);
+	}
+
+	static function untrackEffect(target:Dynamic, effect:Dynamic):Void
+	{
+		final list = attachedEffects.get(target);
+		if (list != null)
+		{
+			list.remove(effect);
+			if (list.length == 0) attachedEffects.remove(target);
+		}
+		suspendIfUnused(effect);
+	}
+
+	static function untrackAll(target:Dynamic):Void
+	{
+		final list = attachedEffects.get(target);
+		if (list == null) return;
+		attachedEffects.remove(target);
+		for (effect in list) suspendIfUnused(effect);
+	}
+
+	static function suspendIfUnused(effect:Dynamic):Void
+	{
+		if (!Std.isOfType(effect, Effect)) return;
+		for (list in attachedEffects)
+			if (list.contains(effect)) return;
+		(cast effect : Effect).suspendUpdates();
+	}
+
+	public static function clearShaderTracking():Void
+		attachedEffects.clear();
+	
+	public static function addShaderToCamera(cam:String, effect:Dynamic):Bool
+	{
+		if (cam == null)    { trace('[addShader] cam is null, ignoring'); return false; }
+		if (effect == null) { trace('[addShader] effect is null for cam "$cam", ignoring'); return false; }
+
+		final shaderObj:Dynamic = Reflect.getProperty(effect, 'shader');
+		if (!Std.isOfType(shaderObj, FlxShader))
+		{
+			trace('[addShader] cam "$cam": ${ShaderUtil.describe(effect)} has no usable "shader" field');
+			return false;
+		}
+
+		if (ShaderUtil.isCameraAlias(cam))
+		{
+			final camera = ShaderUtil.getCamera(cam);
+			final added = ShaderUtil.addToCamera(camera, cast shaderObj);
+			if (added) trackEffect(camera, effect);
+			return added;
+		}
+
+		final target:Dynamic = resolveShaderTarget(cam);
+		if (!Std.isOfType(target, FlxSprite))
+		{
+			trace('[addShader] "$cam" is not a camera alias or a sprite, ignoring');
+			return false;
+		}
+
+		(cast target : FlxSprite).shader = cast shaderObj;
+		replaceTracked(target, effect);
+		return true;
+	}
+
+	// shared by add + clear so unknown names behave the same way in both
+	static function resolveCamera(cam:String, tag:String):FlxCamera
+	{
+		if (ShaderUtil.isCameraAlias(cam)) return ShaderUtil.getCamera(cam);
+
+		final game = PlayState.instance;
+		if (game == null)
+		{
+			trace('[$tag] PlayState.instance is null, using first camera in the list.');
+			return FlxG.cameras.list[0];
+		}
+
+		trace('[$tag] unknown cam "$cam", falling back to camGame');
+		return game.camGame;
+	}
+
+	public static function removeShaderFromCamera(cam:String, ?effect:Dynamic):Bool
+	{
+		if (cam == null) { trace('[removeShader] cam is null, ignoring'); return false; }
+
+		if (effect == null)
+		{
+			final msg = '[removeShader] no effect given for cam "$cam", falling back to clearing ALL shaders from it';
+			trace(msg);
+			#if LUA_ALLOWED
+			if (PlayState.instance != null) PlayState.instance.addTextToDebug(msg, FlxColor.YELLOW);
+			#end
+			return clearShaderFromCamera(cam);
+		}
+
+		final effectName = ShaderUtil.describe(effect);
+		final shaderObj:Dynamic = Reflect.getProperty(effect, 'shader');
+
+		if (ShaderUtil.isCameraAlias(cam))
+		{
+			final camera = ShaderUtil.getCamera(cam);
+			final removed = ShaderUtil.removeFromCamera(camera, shaderObj, cam, effectName);
+			if (removed) untrackEffect(camera, effect);
+			return removed;
+		}
+
+		final target = resolveShaderTarget(cam);
+		final cleared = ShaderUtil.clearObjectShader(target, cam, effectName);
+		if (cleared) untrackAll(target);
+		return cleared;
+	}
+
+	public static function clearShaderFromCamera(cam:String):Bool
+	{
+		if (cam == null) { trace('[clearShaders] cam is null, ignoring'); return false; }
+		final camera = resolveCamera(cam, 'clearShaders');
+		final cleared = ShaderUtil.clearCamera(camera);
+		if (cleared) untrackAll(camera);
+		return cleared;
+	}
+
+	static function resolveShaderTarget(name:String):Dynamic
+	{
+		final game = PlayState.instance;
+		if (game == null) return null;
+		return game.getLuaObject(name) ?? Reflect.getProperty(game, name);
 	}
 
 	/** Quick Function to Fix Save Files for Flixel 5

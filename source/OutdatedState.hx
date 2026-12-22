@@ -64,8 +64,8 @@ class OutdatedState extends MusicBeatState
 
 	override function update(elapsed:Float)
 	{
-		checker.x += 0.45 / (ClientPrefs.framerate / 60);
-		checker.y += (0.16 / (ClientPrefs.framerate / 60));
+		checker.x += 0.45 * (elapsed * 60);
+		checker.y += 0.16 * (elapsed * 60);
 		if(!leftState) {
 			if (FlxG.keys.justPressed.ENTER || FlxG.keys.justPressed.SPACE) {
 				CoolUtil.browserLoad("https://github.com/JordanSantiagoYT/FNF-JS-Engine/releases/latest");
