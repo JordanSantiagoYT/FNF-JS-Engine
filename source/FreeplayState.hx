@@ -24,8 +24,6 @@ class FreeplayState extends MusicBeatState
   var lerpRating:Float = 0;
   var intendedScore:Float = 0;
   var intendedRating:Float = 0;
-  var requiredRamLoad:Float = 0;
-  var noteCount:Float = 0;
 
   var bottomString:String;
   var bottomText:FlxText;
@@ -48,10 +46,16 @@ class FreeplayState extends MusicBeatState
 
   var player:MusicPlayer;
 
+  var allSongs:Array<SongMetadata> = [];
+  var allTexts:Array<Alphabet> = [];
+  var allIcons:Array<HealthIcon> = [];
+  var visibleStart:Int = 0;
+  var visibleEnd:Int = 0;
+  var layoutDirty:Bool = true;
+
   override function create()
   {
     Paths.clearStoredMemory();
-    Paths.clearUnusedMemory();
 
     persistentUpdate = true;
     PlayState.isStoryMode = false;
@@ -95,6 +99,10 @@ class FreeplayState extends MusicBeatState
       }
     }
     Mods.loadTopMod();
+    allSongs = songs.copy();
+
+    //PRECACHING THE SCROLL SOUND SINCE ITS FREQUENTLY USED
+    FlxG.sound.load(Paths.sound('scrollMenu'));
 
     #if PRELOAD_ALL
     if (!curPlaying) Conductor.changeBPM(TitleState.titleJSON.bpm);
@@ -110,39 +118,18 @@ class FreeplayState extends MusicBeatState
     grpIcons = new FlxTypedGroup<HealthIcon>();
     add(grpIcons);
 
-    for (i in 0...songs.length)
-    {
-      final songText:Alphabet = new Alphabet(90, 320, songs[i].songName, true);
-			songText.targetY = i;
-			grpSongs.add(songText);
+    buildItems();
 
-			songText.scaleX = Math.min(1, 980 / songText.width);
-			songText.snapToPosition();
-
-      Mods.currentModDirectory = songs[i].folder;
-      final icon:HealthIcon = new HealthIcon(songs[i].songCharacter);
-      icon.sprTracker = songText;
-      icon.ID = i;
-      
-			// Improve performance when there's a lot of songs
-			songText.visible = songText.active = songText.isMenuItem = false;
-			icon.visible = icon.active = false;
-
-      grpIcons.add(icon);
-    }
-    WeekData.setDirectoryFromWeek();
-
-    scoreText = new FlxText(FlxG.width * 0.7, 5, 0, "", 32);
+    scoreText = new FlxText(0, 5, FlxG.width - 6, "", 32);
     scoreText.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, RIGHT);
 
     scoreBG = new FlxSprite(scoreText.x - 6, 0).makeSolid(1, 66, 0xFF000000);
     scoreBG.alpha = 0.6;
     add(scoreBG);
 
-    diffText = new FlxText(scoreText.x, scoreText.y + 36, 0, "", 24);
+    diffText = new FlxText(scoreBG.x, scoreText.y + 36, 0, "", 24);
     diffText.font = scoreText.font;
     add(diffText);
-
     add(scoreText);
 
     missingTextBG = new FlxSprite().makeSolid(FlxG.width, FlxG.height, FlxColor.BLACK);
@@ -212,95 +199,64 @@ class FreeplayState extends MusicBeatState
     changeDiff();
 
     FlxG.mouse.visible = true;
-
+    
+    Paths.clearUnusedMemory();
     super.create();
+  }
+
+  var noResultsText:FlxText;
+  var noResultsTimer:FlxTimer;
+  function showNoResults()
+  {
+    if (noResultsText == null)
+    {
+      noResultsText = new FlxText(0, 0, 0, 'No songs found matching your query', 16);
+      noResultsText.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+      noResultsText.scrollFactor.set();
+      noResultsText.screenCenter(XY);
+    }
+    add(noResultsText);
+
+    if (noResultsTimer == null) noResultsTimer = new FlxTimer();
+    noResultsTimer.start(5, _ -> remove(noResultsText));
+  }
+
+  function filterSongs(query:String):Array<SongMetadata>
+  {
+    if (query == null || query.length == 0) return allSongs.copy();
+
+    final lowered:String = query.toLowerCase();
+    final matches:Array<SongMetadata> = [];
+    for (song in allSongs)
+      if (song.searchName.indexOf(lowered) != -1) matches.push(song);
+    return matches;
   }
 
   function checkForSongsThatMatch(?start:String = '')
   {
     if (player.playingMusic) return;
 
-    var foundSongs:Int = 0;
-    final txt:FlxText = new FlxText(0, 0, 0, 'No songs found matching your query', 16);
-    txt.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-    txt.scrollFactor.set();
-    txt.screenCenter(XY);
-    for (i in 0...WeekData.weeksList.length)
+    final matches:Array<SongMetadata> = filterSongs(start);
+    if (matches.length == 0)
     {
-      if (weekIsLocked(WeekData.weeksList[i])) continue;
-
-      final leWeek:WeekData = WeekData.weeksLoaded.get(WeekData.weeksList[i]);
-      for (song in leWeek.songs)
-      {
-        if (start != null && start.length > 0)
-        {
-          final songName = song[0].toLowerCase();
-          final s = start.toLowerCase();
-          if (songName.indexOf(s) != -1) foundSongs++;
-        }
-      }
-    }
-    if (foundSongs > 0 || start == '')
-    {
-      if (txt != null) 
-        remove(txt); // don't do destroy/kill on this btw
-
-      final selectedName = songs[curSelected].songName;
-
-      regenerateSongs(start);
-
-      var newSelected = -1;
-      for (i in 0...songs.length)
-        if (songs[i].songName == selectedName)
-        {
-          newSelected = i;
-          break;
-        }
-
-      if (newSelected != -1)
-      {
-        curSelected = newSelected;
-        changeSelection();
-      }
-    } 
-    else if (foundSongs <= 0)
-    {
-      add(txt);
-      new FlxTimer().start(5, function(timer) {
-        if (txt != null) remove(txt);
-      });
+      showNoResults();
       return;
     }
+
+    noResultsTimer?.cancel();
+    if (noResultsText != null) remove(noResultsText);
+    applySongs(matches, songs[curSelected]);
   }
 
-  function regenerateSongs(?start:String = '')
+  function applySongs(newSongs:Array<SongMetadata>, keep:SongMetadata)
   {
     curPlaying = false;
 
-    songs = [];
-    for (i in 0...WeekData.weeksList.length)
-    {
-      if (weekIsLocked(WeekData.weeksList[i])) continue;
+    songs = newSongs;
+    final keptIndex:Int = songs.indexOf(keep);
+    curSelected = keptIndex != -1 ? keptIndex : 0;
+    lerpSelected = curSelected;
 
-      var leWeek:WeekData = WeekData.weeksLoaded.get(WeekData.weeksList[i]);
-      WeekData.setDirectoryFromWeek(leWeek);
-      for (song in leWeek.songs)
-      {
-        var colors:Array<Int> = song[2];
-        if (colors == null || colors.length < 3)
-        {
-          colors = [146, 113, 253];
-        }
-        if (start != null && start.length > 0)
-        {
-          final songName = song[0].toLowerCase();
-          final s = start.toLowerCase();
-          if (songName.indexOf(s) != -1) addSong(song[0], i, song[1], FlxColor.fromRGB(colors[0], colors[1], colors[2]));
-        } 
-		else
-          addSong(song[0], i, song[1], FlxColor.fromRGB(colors[0], colors[1], colors[2])); // ??????????
-      }
-    }
     regenList();
   }
 
@@ -309,6 +265,17 @@ class FreeplayState extends MusicBeatState
     changeSelection(0, false);
     persistentUpdate = true;
     super.closeSubState();
+  }
+
+  override function destroy()
+  {
+    removeOldItems();
+    noResultsTimer?.cancel();
+    noResultsTimer = FlxDestroyUtil.destroy(noResultsTimer);
+    if (noResultsText != null) remove(noResultsText);
+    noResultsText = FlxDestroyUtil.destroy(noResultsText);
+
+    super.destroy();
   }
 
   public function addSong(songName:String, weekNum:Int, songCharacter:String, color:Int)
@@ -324,43 +291,66 @@ class FreeplayState extends MusicBeatState
       && (!StoryMenuState.weekCompleted.exists(leWeek.weekBefore) || !StoryMenuState.weekCompleted.get(leWeek.weekBefore)));
   }
 
+  function removeOldItems()
+  {
+    grpSongs?.clear();
+    grpIcons?.clear();
+
+    for (song in allTexts) song?.destroy();
+    for (icon in allIcons) icon?.destroy();
+
+    allTexts.resize(0);
+    allIcons.resize(0);
+  }
+
   function regenList()
   {
-    _lastVisibles.resize(0);
-    
-    for (song in grpSongs.members)
-      song?.destroy();
-    for (icon in grpIcons.members)
-      icon?.destroy();
+    removeOldItems();
+    visibleStart = visibleEnd = 0;
+    highlightedIndex = -1;
+    layoutDirty = true;
 
-    // we clear the remaining ones
-    grpSongs.clear();
-    grpIcons.clear();
+    buildItems();
 
-    for (i in 0...songs.length)
-    {
-      final songText:Alphabet = new Alphabet(90, 320, songs[i].songName, true);
-			songText.targetY = i;
-			grpSongs.add(songText);
-
-			songText.scaleX = Math.min(1, 980 / songText.width);
-			songText.snapToPosition();
-
-      Mods.currentModDirectory = songs[i].folder;
-      final icon:HealthIcon = new HealthIcon(songs[i].songCharacter);
-      icon.sprTracker = songText;
-      icon.ID = i;
-
-      //Improves performance when there's a lot of songs
-			songText.visible = songText.active = songText.isMenuItem = false;
-			icon.visible = icon.active = false;
-
-      grpIcons.add(icon);
-    }
-
-    changeSelection();
+    changeSelection(0, false);
     updateTexts();
     changeDiff();
+  }
+
+  function buildItems()
+  {
+    allTexts.resize(songs.length);
+    allIcons.resize(songs.length);
+  }
+
+  function createItem(i:Int)
+  {
+    final songText:Alphabet = new Alphabet(90, 320, songs[i].songName, true);
+    songText.targetY = i;
+    songText.scaleX = Math.min(1, 980 / songText.width);
+    songText.snapToPosition();
+    songText.isMenuItem = false;
+    songText.alpha = i == curSelected ? 1 : 0.6;
+    allTexts[i] = songText;
+
+    final previousDirectory:String = Mods.currentModDirectory;
+    Mods.currentModDirectory = songs[i].folder;
+    final icon:HealthIcon = new HealthIcon(songs[i].songCharacter);
+    Mods.currentModDirectory = previousDirectory;
+    icon.sprTracker = songText;
+    icon.ID = i;
+    icon.alpha = songText.alpha;
+    allIcons[i] = icon;
+  }
+
+  function releaseItem(i:Int)
+  {
+    grpSongs.remove(allTexts[i], true);
+    grpIcons.remove(allIcons[i], true);
+    allTexts[i].destroy();
+    allIcons[i].destroy();
+    allTexts[i] = null;
+    allIcons[i] = null;
   }
 
   public static var instPlaying:Int = -1;
@@ -368,7 +358,8 @@ class FreeplayState extends MusicBeatState
   public static var opponentVocals:FlxSound = null;
 
   var holdTime:Float = 0;
-  var lastShownScore:Float = Math.NaN;
+  var lastQuery:String = '';
+  var lastShownScore:Int = -1;
   var lastShownRating:Int = -1;
 
   function refreshScoreText():Void
@@ -377,7 +368,7 @@ class FreeplayState extends MusicBeatState
     if (ratingSplit.length < 2) ratingSplit.push('');
     while (ratingSplit[1].length < 2) ratingSplit[1] += '0';
 
-    scoreText.text = 'PERSONAL BEST: ' + lerpScore + ' (' + ratingSplit.join('.') + '%)';
+    scoreText.text = 'PERSONAL BEST: ' + Math.round(lerpScore) + ' (' + ratingSplit.join('.') + '%)';
     positionHighscore();
   }
 
@@ -386,22 +377,22 @@ class FreeplayState extends MusicBeatState
     if (FlxG.sound.music != null) Conductor.songPosition = FlxG.sound.music.time;
 
     if (FlxG.sound.music.volume < 0.7)
-    {
       FlxG.sound.music.volume += 0.5 * FlxG.elapsed;
+
+    if (lerpScore != intendedScore || lerpRating != intendedRating)
+    {
+      lerpScore = FlxMath.lerp(intendedScore, lerpScore, Math.exp(-elapsed * 24));
+      lerpRating = FlxMath.lerp(intendedRating, lerpRating, Math.exp(-elapsed * 12));
+
+      if (Math.abs(lerpScore - intendedScore) <= 10) lerpScore = intendedScore;
+      if (Math.abs(lerpRating - intendedRating) <= 0.01) lerpRating = intendedRating;
     }
 
-		lerpScore = Math.floor(FlxMath.lerp(intendedScore, lerpScore, Math.exp(-elapsed * 24)));
-		lerpRating = FlxMath.lerp(intendedRating, lerpRating, Math.exp(-elapsed * 12));
-
-		if (Math.abs(lerpScore - intendedScore) <= 10)
-			lerpScore = intendedScore;
-		if (Math.abs(lerpRating - intendedRating) <= 0.01)
-			lerpRating = intendedRating;
-
+    final shownScore:Int = Math.round(lerpScore);
     final shownRating:Int = Math.floor(lerpRating * 10000);
-    if (lerpScore != lastShownScore || shownRating != lastShownRating)
+    if (shownScore != lastShownScore || shownRating != lastShownRating)
     {
-      lastShownScore = lerpScore;
+      lastShownScore = shownScore;
       lastShownRating = shownRating;
       refreshScoreText();
     }
@@ -415,6 +406,11 @@ class FreeplayState extends MusicBeatState
     var shiftMult:Int = 1;
     if (FlxG.keys.pressed.SHIFT) shiftMult = 3;
 
+    if (songSearchText != null && songSearchText.hasFocus && songSearchText.text != lastQuery)
+    {
+      lastQuery = songSearchText.text;
+      checkForSongsThatMatch(lastQuery);
+    }
     try
     {
       if (!songSearchText?.hasFocus)
@@ -423,14 +419,23 @@ class FreeplayState extends MusicBeatState
         {
           if (songs.length > 1)
           {
-            if (upP)
+            if (upP || downP)
             {
-              changeSelection(-shiftMult);
+              changeSelection(upP ? -shiftMult : shiftMult);
               holdTime = 0;
             }
-            if (downP)
+            if(FlxG.keys.justPressed.HOME || FlxG.keys.justPressed.END)
             {
-              changeSelection(shiftMult);
+              var newSelected = FlxG.keys.justPressed.END ? songs.length - 1 : 0;
+              if (curSelected != newSelected) {
+                curSelected = newSelected;
+                changeSelection();
+                holdTime = 0;
+              }
+            }
+            if(FlxG.keys.justPressed.PAGEUP || FlxG.keys.justPressed.PAGEDOWN)
+            {
+              changeSelection(FlxG.keys.justPressed.PAGEDOWN ? 30 : -30);
               holdTime = 0;
             }
 
@@ -494,8 +499,6 @@ class FreeplayState extends MusicBeatState
         } 
 		else if (space)
         {
-          requiredRamLoad = 0;
-          noteCount = 0;
           function playSong()
           {
             #if PRELOAD_ALL
@@ -572,20 +575,6 @@ class FreeplayState extends MusicBeatState
             curPlaying = true;
             #end
 
-            if (FlxG.keys.pressed.SHIFT)
-            {
-              for (section in PlayState.SONG.notes)
-              {
-                noteCount += section.sectionNotes.length;
-                requiredRamLoad += 72872 * section.sectionNotes.length;
-              }
-              CoolUtil.coolError("There are "
-                + FlxStringUtil.formatMoney(noteCount, false)
-                + " notes in this chart!\nWith Show Notes turned on, you'd need "
-                + FlxStringUtil.formatBytes(requiredRamLoad / 2)
-                + " of ram to load this.",
-                "JS Engine Chart Diagnosis");
-            }
             player.playingMusic = true;
             player.curTime = 0;
             player.switchPlayMusic();
@@ -666,6 +655,13 @@ class FreeplayState extends MusicBeatState
               colorTween?.cancel();
 
               curPlaying = false;
+
+              @:privateAccess
+              if(PlayState._lastLoadedModDirectory != Mods.currentModDirectory)
+              {
+                trace('CHANGED MOD DIRECTORY, RELOADING STUFF');
+                Paths.freeGraphicsFromMemory();
+              }
               
               LoadingState.loadAndSwitchState(FlxG.keys.pressed.SHIFT ? ChartingState.new : PlayState.new);
 
@@ -752,11 +748,69 @@ class FreeplayState extends MusicBeatState
     positionHighscore();
   }
 
+  var highlightedIndex:Int = -1;
+
+  function setItemAlpha(i:Int, alpha:Float)
+  {
+    if (i < 0 || i >= allTexts.length || allTexts[i] == null) return;
+    allTexts[i].alpha = allIcons[i].alpha = alpha;
+  }
+
+  function highlight(index:Int)
+  {
+    if (highlightedIndex == index) return;
+    setItemAlpha(highlightedIndex, 0.6);
+    setItemAlpha(index, 1);
+    highlightedIndex = index;
+  }
+
+  var difficultyCache:Map<String, Array<String>> = [];
+
+  function buildDifficultiesFor(index:Int):Array<String>
+  {
+    var result:Array<String> = CoolUtil.defaultDifficulties.copy();
+
+    final diffStr:String = WeekData.getCurrentWeek().difficulties;
+    if (diffStr != null && diffStr.trim().length > 0)
+    {
+      final parsed:Array<String> = [for (d in diffStr.split(',')) d.trim()].filter(d -> d.length > 0);
+      if (parsed.length > 0) result = parsed;
+    }
+
+    final name:String = songs[index].songName.toLowerCase();
+    if (ClientPrefs.JSEngineRecharts && Song.hasDifficulty(name, 'jshard')) result.push('jshard');
+
+    if (CoolUtil.defaultSongs.contains(name) && Song.hasDifficulty(name, 'erect'))
+    {
+      result.push('erect');
+      result.push('nightmare');
+    }
+
+    if (name == 'darnell')
+    {
+      result.push('bf');
+      if (ClientPrefs.JSEngineRecharts) result.push('jsbf');
+    }
+
+    return result;
+  }
+
+  function getDifficultiesFor(index:Int):Array<String>
+  {
+    final key:String = songs[index].songName.toLowerCase() + '|' + songs[index].week;
+    var cached:Array<String> = difficultyCache.get(key);
+    if (cached == null)
+    {
+      cached = buildDifficultiesFor(index);
+      difficultyCache.set(key, cached);
+    }
+    return cached;
+  }
+
+  var prevSelectedDirectory:String = '';
   function changeSelection(change:Int = 0, playSound:Bool = true)
   {
     if (player.playingMusic) return;
-
-    if (playSound) FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
 
     curSelected += change;
 
@@ -772,121 +826,86 @@ class FreeplayState extends MusicBeatState
       }
       intendedColor = newColor;
       colorTween = FlxTween.color(bg, 1, bg.color, intendedColor,
-        {
-          onComplete: function(twn:FlxTween) {
-            colorTween = null;
-          }
-        });
+      {
+        onComplete: function(twn:FlxTween) {
+          colorTween = null;
+        }
+      });
     }
 
     intendedScore = Highscore.getScore(songs[curSelected].songName, curDifficulty);
     intendedRating = Highscore.getRating(songs[curSelected].songName, curDifficulty);
 
-		for (num => item in grpSongs.members)
-		{
-			var icon:HealthIcon = grpIcons.members[num];
-			item.alpha = icon.alpha = (item.targetY == curSelected ? 1 : 0.6);
-		}
+		highlight(curSelected);
 
     Mods.currentModDirectory = songs[curSelected].folder;
     PlayState.storyWeek = songs[curSelected].week;
-
-    CoolUtil.difficulties = CoolUtil.defaultDifficulties.copy();
-    var diffStr:String = WeekData.getCurrentWeek().difficulties;
-    if (diffStr != null) diffStr = diffStr.trim(); // Fuck you HTML5
-
-    if (diffStr != null && diffStr.length > 0)
+    if (prevSelectedDirectory != Mods.currentModDirectory)
     {
-      var diffs:Array<String> = diffStr.split(',');
-      var i:Int = diffs.length - 1;
-      while (i > 0)
-      {
-        if (diffs[i] != null)
-        {
-          diffs[i] = diffs[i].trim();
-          if (diffs[i].length < 1) diffs.remove(diffs[i]);
-        }
-        --i;
-      }
-
-      if (diffs.length > 0 && diffs[0].length > 0)
-      {
-        CoolUtil.difficulties = diffs;
-      }
+      prevSelectedDirectory = Mods.currentModDirectory;
     }
+    if (playSound) FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
 
-    if (CoolUtil.difficulties.contains(CoolUtil.defaultDifficulty))
-    {
-      curDifficulty = Math.round(Math.max(0, CoolUtil.defaultDifficulties.indexOf(CoolUtil.defaultDifficulty)));
-    } 
-	else
-    {
-      curDifficulty = 0;
-    }
+    CoolUtil.difficulties = getDifficultiesFor(curSelected);
 
-    if (Song.hasDifficulty(songs[curSelected].songName.toLowerCase(), 'jshard')
-      && ClientPrefs.JSEngineRecharts) CoolUtil.difficulties.push('jshard');
+    curDifficulty = CoolUtil.difficulties.contains(CoolUtil.defaultDifficulty)
+      ? Math.round(Math.max(0, CoolUtil.defaultDifficulties.indexOf(CoolUtil.defaultDifficulty)))
+      : 0;
 
-    if (CoolUtil.defaultSongs.contains(songs[curSelected].songName.toLowerCase())
-      && Song.hasDifficulty(songs[curSelected].songName.toLowerCase(), 'erect'))
-    {
-      CoolUtil.difficulties.push('erect');
-      CoolUtil.difficulties.push('nightmare');
-    }
-
-    if (songs[curSelected].songName.toLowerCase() == 'darnell')
-    {
-      CoolUtil.difficulties.push('bf');
-      if (ClientPrefs.JSEngineRecharts) CoolUtil.difficulties.push('jsbf');
-    }
-
-    var newPos:Int = CoolUtil.difficulties.indexOf(lastDifficultyName);
-    // trace('Pos of ' + lastDifficultyName + ' is ' + newPos);
-    if (newPos > -1)
-    {
-      curDifficulty = newPos;
-    }
+    final newPos:Int = CoolUtil.difficulties.indexOf(lastDifficultyName);
+    if (newPos > -1) curDifficulty = newPos;
   }
 
   private function positionHighscore()
   {
-    try
-    {
-      scoreText.x = FlxG.width - scoreText.width - 6;
-
-      scoreBG.scale.x = FlxG.width - scoreText.x + 6;
-      scoreBG.x = FlxG.width - (scoreBG.scale.x / 2);
-      diffText.x = Std.int(scoreBG.x + (scoreBG.width / 2));
-      diffText.x -= diffText.width / 2;
-    }
-    catch (e) {}
+    final backgroundWidth:Float = scoreText.textField.textWidth + 4 + 12;
+    scoreBG.scale.x = backgroundWidth;
+    scoreBG.x = FlxG.width - (backgroundWidth / 2);
+    diffText.x = Std.int(scoreBG.x + (scoreBG.width / 2));
+    diffText.x -= diffText.width / 2;
   }
 
-  final _drawDistance:Int = 4;
-  var _lastVisibles:Array<Int> = [];
+  function setVisibleRange(newStart:Int, newEnd:Int)
+  {
+    for (i in visibleStart...visibleEnd)
+    {
+      if (i >= newStart && i < newEnd) continue;
+      releaseItem(i);
+    }
+    for (i in newStart...newEnd)
+    {
+      if (i >= visibleStart && i < visibleEnd) continue;
+      createItem(i);
+      grpSongs.add(allTexts[i]);
+      grpIcons.add(allIcons[i]);
+    }
+    visibleStart = newStart;
+    visibleEnd = newEnd;
+  }
 
+  final _drawDistance:Int = 5;
+  final _snapDistance:Float = 50;
   public function updateTexts(elapsed:Float = 0.0)
   {
-		lerpSelected = FlxMath.lerp(curSelected, lerpSelected, Math.exp(-elapsed * 9.6));
-    for (i in _lastVisibles)
-    {
-      grpSongs.members[i].visible = grpSongs.members[i].active = false;
-      grpIcons.members[i].visible = grpIcons.members[i].active = false;
-    }
-    _lastVisibles.resize(0);
+    if (lerpSelected == curSelected && !layoutDirty) return;
 
-    final min:Int = Math.round(Math.max(0, Math.min(songs.length, lerpSelected - _drawDistance)));
-    final max:Int = Math.round(Math.max(0, Math.min(songs.length, lerpSelected + _drawDistance)));
+    if (Math.abs(curSelected - lerpSelected) > _snapDistance)
+      lerpSelected = curSelected;
+    else
+      lerpSelected = FlxMath.lerp(curSelected, lerpSelected, Math.exp(-elapsed * 9.6));
+    if (Math.abs(lerpSelected - curSelected) < 0.001) lerpSelected = curSelected;
+    
+    layoutDirty = false;
+
+    final min:Int = Std.int(Math.max(0, Math.floor(lerpSelected - _drawDistance)));
+    final max:Int = Std.int(Math.min(songs.length, Math.ceil(lerpSelected + _drawDistance) + 1));
+    setVisibleRange(min, max);
+
     for (i in min...max)
     {
-      final item:Alphabet = grpSongs.members[i];
-      item.visible = item.active = true;
+      final item:Alphabet = allTexts[i];
       item.x = ((item.targetY - lerpSelected) * item.distancePerItem.x) + item.startPosition.x;
       item.y = ((item.targetY - lerpSelected) * 1.3 * item.distancePerItem.y) + item.startPosition.y;
-
-      final icon:HealthIcon = grpIcons.members[i];
-      icon.visible = icon.active = true;
-      _lastVisibles.push(i);
     }
   }
 }
@@ -894,6 +913,7 @@ class FreeplayState extends MusicBeatState
 class SongMetadata
 {
   public var songName:String = "";
+  public var searchName:String = "";
   public var week:Int = 0;
   public var songCharacter:String = "";
   public var color:Int = -7179779;
@@ -902,6 +922,7 @@ class SongMetadata
   public function new(song:String, week:Int, songCharacter:String, color:Int)
   {
     this.songName = song;
+    this.searchName = song.toLowerCase();
     this.week = week;
     this.songCharacter = songCharacter;
     this.color = color;

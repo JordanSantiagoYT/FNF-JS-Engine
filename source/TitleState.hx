@@ -293,10 +293,8 @@ class TitleState extends MusicBeatState
 
     var gamepad:FlxGamepad = FlxG.gamepads.lastActive;
 
-    if (gamepad != null)
-    {
-      if (gamepad.justPressed.START) pressedEnter = true;
-    }
+    if (gamepad != null && gamepad.justPressed.START)
+      pressedEnter = true;
 
     if (newTitle)
     {
@@ -330,28 +328,19 @@ class TitleState extends MusicBeatState
         transitioning = true;
 
         new FlxTimer().start(1, function(tmr:FlxTimer) {
-          if (mustUpdate)
-          {
-            FlxG.switchState(OutdatedState.new);
-          }
-          else
-          {
-            FlxG.switchState(MainMenuState.new);
-          }
+          FlxG.switchState(mustUpdate ? OutdatedState.new : MainMenuState.new);
           closedState = true;
         });
       }
     }
 
     if (initialized && pressedEnter && !skippedIntro)
-    {
       skipIntro();
-    }
 
-    if (swagShader != null)
+    if (swagShader != null && controls.UI_LEFT || controls.UI_RIGHT)
     {
-      if (controls.UI_LEFT) swagShader.hue -= elapsed * 0.1;
-      if (controls.UI_RIGHT) swagShader.hue += elapsed * 0.1;
+      var inc = elapsed * 0.1 * (controls.UI_LEFT ? -1 : 1);
+      swagShader.hue += inc;
     }
 
     super.update(elapsed);

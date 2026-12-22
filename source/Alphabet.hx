@@ -14,6 +14,8 @@ class Alphabet extends FlxSpriteGroup
 	public var bold:Bool = false;
 	public var letters:Array<AlphaCharacter> = [];
 
+	private var recycledLetters:Array<AlphaCharacter> = [];
+
 	public var isMenuItem:Bool = false;
 	public var targetY:Int = 0;
 	public var changeX:Bool = true;
@@ -90,20 +92,50 @@ class Alphabet extends FlxSpriteGroup
 
 	public function clearLetters()
 	{
-		var i:Int = letters.length;
-		while (i > 0)
+		for (letter in letters)
 		{
-			--i;
-			var letter:AlphaCharacter = letters[i];
 			if(letter != null)
 			{
 				letter.kill();
-				letters.remove(letter);
-				remove(letter);
+				letter.x -= x;
+				letter.y -= y;
+				@:privateAccess letter._cameras = null;
+				if (recycledLetters != null)
+					recycledLetters.push(letter);
 			}
 		}
-		letters = [];
+		clear();
+		letters.resize(0);
 		rows = 0;
+	}
+
+	private function acquireLetter():AlphaCharacter
+	{
+		if (recycledLetters != null && recycledLetters.length > 0)
+		{
+			var letter:AlphaCharacter = recycledLetters.pop();
+			letter.revive();
+			letter.alpha = 1;
+			letter.visible = true;
+			letter.color = color;
+			letter.alignOffset = 0;
+			letter.offset.set();
+			return letter;
+		}
+		return new AlphaCharacter();
+	}
+
+	private function attachLetter(letter:AlphaCharacter):Void
+	{
+		if (group.maxSize > 0)
+		{
+			add(letter);
+			return;
+		}
+		@:privateAccess preAdd(letter);
+		group.members.push(letter);
+		@:privateAccess group.length++;
+		@:privateAccess group.onMemberAdd(letter);
 	}
 
 	public function setScale(newX:Float, newY:Null<Float> = null)
@@ -172,6 +204,20 @@ class Alphabet extends FlxSpriteGroup
 		super.update(elapsed);
 	}
 
+	override function destroy()
+	{
+		if (recycledLetters != null)
+		{
+			for (letter in recycledLetters)
+			{
+				if (letter != null)
+					letter.destroy();
+			}
+			recycledLetters = null;
+		}
+		super.destroy();
+	}
+
 	public function snapToPosition()
 	{
 		if (isMenuItem)
@@ -214,7 +260,7 @@ class Alphabet extends FlxSpriteGroup
 					}
 					consecutiveSpaces = 0;
 
-					var letter:AlphaCharacter = cast recycle(AlphaCharacter, true);
+					var letter:AlphaCharacter = acquireLetter();
 					letter.scale.x = scaleX;
 					letter.scale.y = scaleY;
 					letter.rowWidth = 0;
@@ -228,7 +274,7 @@ class Alphabet extends FlxSpriteGroup
 					xPos += letter.width + (letter.letterOffset[0] + off) * scale.x;
 					rowData[rows] = xPos;
 
-					add(letter);
+					attachLetter(letter);
 					letters.push(letter);
 				}
 			}
@@ -415,12 +461,10 @@ class AlphaCharacter extends FlxSprite
 
 	private static function getCachedFrames(name:String):FlxAtlasFrames
 	{
-		if (cachedFrames.exists(name))
-		{
-			var cached:FlxAtlasFrames = cachedFrames.get(name);
-			if (cached != null && cached.parent != null && cached.parent == Paths.image(name))
-				return cached;
-		}
+		var cached:FlxAtlasFrames = cachedFrames.get(name);
+		if (cached != null && cached.parent != null && !cached.parent.isDestroyed && cached.parent == Paths.image(name))
+			return cached;
+		
 		var atlas:FlxAtlasFrames = Paths.getSparrowAtlas(name);
 		cachedFrames.set(name, atlas);
 		return atlas;

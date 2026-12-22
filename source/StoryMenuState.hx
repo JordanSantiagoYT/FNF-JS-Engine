@@ -314,6 +314,13 @@ class StoryMenuState extends MusicBeatState
 
       PlayState.storyDifficulty = curDifficulty;
 
+      @:privateAccess
+			if(PlayState._lastLoadedModDirectory != Mods.currentModDirectory)
+			{
+				trace('CHANGED MOD DIRECTORY, RELOADING STUFF');
+				Paths.freeGraphicsFromMemory();
+			}
+
       PlayState.SONG = Song.loadFromJson(PlayState.storyPlaylist[0].toLowerCase() + diffic, PlayState.storyPlaylist[0].toLowerCase());
       PlayState.campaignScore = 0;
       PlayState.campaignMisses = 0;
