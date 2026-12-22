@@ -31,17 +31,17 @@ class PsychUIBox extends FlxSpriteGroup
 	public var bg:FlxSprite;
 
 	public var selectedStyle:UIStyleData = {
-		bgColor: 0x470000,
+		bgColor: FlxColor.WHITE,
 		textColor: FlxColor.BLACK,
 		bgAlpha: 1
 	};
 	public var hoverStyle:UIStyleData = {
-		bgColor: 0x470000,
+		bgColor: FlxColor.WHITE,
 		textColor: FlxColor.BLACK,
 		bgAlpha: 0.6
 	};
 	public var unselectedStyle:UIStyleData = {
-		bgColor: 0x470000,
+		bgColor: FlxColor.BLACK,
 		textColor: FlxColor.WHITE,
 		bgAlpha: 0.6
 	};
@@ -55,8 +55,8 @@ class PsychUIBox extends FlxSpriteGroup
 	{
 		super(x, y);
 		
-		bg = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
-		bg.color = 0x470000;
+		bg = new FlxSprite().makeScaledGraphic(1, 1, FlxColor.WHITE);
+		bg.color = FlxColor.BLACK;
 		bg.alpha = 0.6;
 		add(bg);
 
@@ -88,8 +88,6 @@ class PsychUIBox extends FlxSpriteGroup
 	{
 		if(disableupdate) return;
 		super.update(elapsed);
-
-		
 
 		_lastClick += elapsed;
 		if(!FlxG.mouse.released && _draggingBox && canMove)
@@ -227,12 +225,23 @@ class PsychUIBox extends FlxSpriteGroup
 	public var tabHeight:Int = 20;
 	public function updateTabs()
 	{
-		var wid:Int = Std.int(bg.width / tabs.length);
-		for (num => tab in tabs)
+		if (tabs.length == 0) return;
+
+		var totalWidth:Int = Std.int(bg.width);
+		var baseWidth:Int = Std.int(totalWidth / tabs.length);
+		var remainder:Int = totalWidth % tabs.length;
+
+		var currentX:Float = x;
+		for (i in 0...tabs.length)
 		{
-			tab.x = x + wid * num;
+			var tab = tabs[i];
+			var wid:Int = baseWidth + (i < remainder ? 1 : 0);
+
+			tab.x = currentX;
 			tab.resize(wid, tabHeight);
 			tab.cameras = cameras;
+
+			currentX += wid;
 		}
 	}
 

@@ -625,28 +625,40 @@ class PsychUIInputText extends FlxSpriteGroup
 	var _boundaries:Array<Float> = [];
 	function set_text(v:String)
 	{
-		for (i in 0..._boundaries.length) _boundaries.pop();
+		_boundaries.resize(0);
 		v = filter(v);
 
-		textObj.text = '';
-		if(v != null && v.length > 0)
+		var displayText = new StringBuf();
+
+		if (v != null && v.length > 0)
 		{
-			if(v.length > 1)
+			for (i in 0...v.length)
 			{
-				for (i in 0...v.length)
-				{
-					var toPrint:String = v.substr(i, 1);
-					if(toPrint == '\n') toPrint = ' ';
-					textObj.textField.appendText(!passwordMask ? toPrint : '*');
-					_boundaries.push(textObj.textField.textWidth);
-				}
-			}
-			else
-			{
-				textObj.text = !passwordMask ? v : '*';
-				_boundaries.push(textObj.textField.textWidth);
+				var character = v.substr(i, 1);
+
+				if (character == '\n')
+					character = ' ';
+
+				displayText.add(passwordMask ? '*' : character);
 			}
 		}
+
+		// Assign the complete text only once.
+		textObj.text = displayText.toString();
+
+		// Calculate the width of each character for caret positioning.
+		if (v != null && v.length > 0)
+		{
+			for (i in 0...v.length)
+			{
+				var bounds = textObj.textField.getCharBoundaries(i);
+
+				_boundaries.push(
+					bounds != null ? bounds.x + bounds.width : textObj.textField.textWidth
+				);
+			}
+		}
+
 		text = v;
 		updateCaret();
 		return v;

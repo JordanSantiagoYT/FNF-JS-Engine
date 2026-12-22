@@ -405,8 +405,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     }
     lilOpp.scrollFactor.set();
     add(lilOpp);
-    lilBf.visible = FlxG.save.data.lilBuddies;
-    lilOpp.visible = FlxG.save.data.lilBuddies;
+    lilBf.visible = lilBf.active = lilOpp.visible = lilOpp.active = FlxG.save.data.lilBuddies;
     lilStage.visible = FlxG.save.data.lilBuddies;
 
     gridLayer = new FlxTypedGroup<FlxSprite>();
@@ -502,8 +501,8 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     camPos = new FlxObject(0, 0, 1, 1);
     camPos.setPosition(strumLine.x + CAM_OFFSET, strumLine.y);
 
-    UI_box = new PsychUIBox(640 + GRID_SIZE / 2 - 50, 25, 450, 450, ['Charting', 'Data', 'Events', 'Note', 'Section', 'Song', 'Note Spamming']);
-    UI_box.canMove = false;
+    UI_box = new PsychUIBox(640 + GRID_SIZE / 2, 25, 300, 400, ['Chart', 'Data', 'Events', 'Note', 'Section', 'Song', 'Spam']);
+    UI_box.canMove = UI_box.canMinimize = false;
     UI_box.scrollFactor.set();
     add(UI_box);
 
@@ -555,7 +554,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     add(nextRenderedSustains);
     add(nextRenderedNotes);
 
-    songSlider = new PsychUISlider(1000, 15, function(v:Float) {
+    songSlider = new PsychUISlider(1000, 10, function(v:Float) {
       var t:Float = v;
       if (FlxG.sound.music != null) FlxG.sound.music.time = t;
       if (vocals != null) vocals.time = t;
@@ -567,6 +566,8 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
       updateCurStep();
     },
       FlxG.sound.music != null ? FlxG.sound.music.time : 0, 0, FlxG.sound.music != null ? FlxG.sound.music.length : 0, 250);
+
+    songSlider.label = 'Song Position';
 
     songSlider.minText.visible = false;
     songSlider.maxText.visible = false;
@@ -655,7 +656,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
 
   function addSongUI():Void
   {
-    UI_songTitle = new PsychUIInputText(10, 10, 120, _song.song, 8);
+    UI_songTitle = new PsychUIInputText(10, 10, 90, _song.song, 8);
     blockPressWhileTypingOn.push(UI_songTitle);
 
     var check_voices = new PsychUICheckBox(10, 25, "Has voice track");
@@ -682,7 +683,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
       }, null, ignoreWarnings));
     });
 
-    var loadAutosaveBtn:PsychUIButton = new PsychUIButton(reloadSongJson.x, reloadSongJson.y + 30, 'Load Backup From File', function() {
+    var loadAutosaveBtn:PsychUIButton = new PsychUIButton(reloadSongJson.x, reloadSongJson.y + 30, 'Load Backup...', function() {
       promptBackup(); // this is so assssssssssssssssssssssss
     });
 
@@ -706,22 +707,22 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     var saveEvents:PsychUIButton = new PsychUIButton(110, reloadSongJson.y, 'Save Events', function() {
       saveEvents();
     });
-    var saveCompressed:PsychUIButton = new PsychUIButton(110, reloadSongJson.y + 30, 'Save Compressed', function() {
+    var saveCompressed:PsychUIButton = new PsychUIButton(110, reloadSongJson.y + 30, 'Save Compact', function() {
       saveLevel(true);
     });
-    var autosaveButton:PsychUIButton = new PsychUIButton(saveEvents.x, reloadSongJson.y + 60, "Save to Backups", function() {
+    var autosaveButton:PsychUIButton = new PsychUIButton(saveEvents.x, reloadSongJson.y + 60, "Save a Backup", function() {
       if (autoSaveTimer != null) autoSaveTimer.reset(autoSaveLength);
 
       saveLevel(true, true);
     });
 
-    var clear_events:PsychUIButton = new PsychUIButton(320, 310, 'Clear events', function() {
+    var clear_events:PsychUIButton = new PsychUIButton(180, 280, 'Clear events', function() {
       openSubState(new Prompt('This action will clear current progress.\n\nProceed?', clearEvents, null, ignoreWarnings));
     });
-    clear_events.normalStyle.bgColor = 0xFF210707;
+    clear_events.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
     clear_events.normalStyle.textColor = FlxColor.WHITE;
 
-    var clear_notes:PsychUIButton = new PsychUIButton(320, clear_events.y + 30, 'Clear notes', function() {
+    var clear_notes:PsychUIButton = new PsychUIButton(clear_events.x, clear_events.y + 30, 'Clear notes', function() {
       openSubState(new Prompt('This action will clear current progress.\n\nProceed?', function() {
         for (sec in 0..._song.notes.length)
         {
@@ -730,7 +731,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
         updateGrid();
       }, null, ignoreWarnings));
     });
-    clear_notes.normalStyle.bgColor = 0xFF210707;
+    clear_notes.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
     clear_notes.normalStyle.textColor = FlxColor.WHITE;
 
     stepperBPM = new PsychUINumericStepper(10, 70, 1, 1, 1, 999999, 3);
@@ -855,7 +856,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
 
     if (stages.length < 1) stages.push('stage');
 
-    stageDropDown = new PsychUIDropDownMenu(player1DropDown.x, player2DropDown.y + 40, stages, function(id:Int, character:String) {
+    stageDropDown = new PsychUIDropDownMenu(player1DropDown.x + 140, player1DropDown.y, stages, function(id:Int, character:String) {
       _song.stage = stages[id];
     });
     stageDropDown.selectedLabel = _song.stage;
@@ -1000,12 +1001,11 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     gameOverEndInputText = new PsychUIInputText(10, gameOverLoopInputText.y + 35, 150, _song.gameOverEnd != null ? _song.gameOverEnd : '', 8);
     blockPressWhileTypingOn.push(gameOverEndInputText);
 
-    var check_disableNoteRGB:PsychUICheckBox = new PsychUICheckBox(10, 170, "Disable Note RGB", 100);
+    var check_disableNoteRGB:PsychUICheckBox = new PsychUICheckBox(10, 270, "Disable Note RGB", 100);
     check_disableNoteRGB.checked = (_song.disableNoteRGB == true);
     check_disableNoteRGB.onClick = function() {
       _song.disableNoteRGB = check_disableNoteRGB.checked;
       updateGrid();
-      // trace('CHECKED!');
     };
 
     tab_group_data.add(gameOverCharacterInputText);
@@ -1052,15 +1052,15 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
   {
     final tab_group_section = UI_box.getTab('Section').menu;
 
-	check_mustHitSection = new PsychUICheckBox(10, 15, "Must hit section");
-	check_mustHitSection.name = 'check_mustHit';
-	check_mustHitSection.checked = _song.notes[curSec] != null ? _song.notes[curSec].mustHitSection : true;
+    check_mustHitSection = new PsychUICheckBox(10, 15, "Must hit section");
+    check_mustHitSection.name = 'check_mustHit';
+    check_mustHitSection.checked = _song.notes[curSec] != null ? _song.notes[curSec].mustHitSection : true;
 
     check_gfSection = new PsychUICheckBox(10, check_mustHitSection.y + 22, "GF section", 100);
     check_gfSection.name = 'check_gf';
     check_gfSection.checked = (_song.notes[curSec] != null ? _song.notes[curSec].gfSection : false);
 
-    check_altAnim = new PsychUICheckBox(check_gfSection.x + 120, check_gfSection.y, "Alt Animation", 100);
+    check_altAnim = new PsychUICheckBox(check_gfSection.x + 120, check_mustHitSection.y, "Alt Animation", 100);
     check_altAnim.checked = (_song.notes[curSec] != null ? _song.notes[curSec].altAnim : false);
 
     stepperBeats = new PsychUINumericStepper(10, 100, 1, 4, 1, 8192, 2); // idk why youd need 8k beats in a single section but ok i guess??
@@ -1069,7 +1069,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     blockPressWhileTypingOnStepper.push(stepperBeats);
     check_altAnim.name = 'check_altAnim';
 
-    check_crossFade = new PsychUICheckBox(130, 60, "Cross Fade", 100);
+    check_crossFade = new PsychUICheckBox(check_gfSection.x + 120, check_gfSection.y, "Cross Fade", 100);
     check_crossFade.checked = _song.notes[curSec].crossFade;
     check_crossFade.name = 'check_crossFade';
 
@@ -1172,7 +1172,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
       updateGrid(false);
       updateNoteUI();
     });
-    clearSectionButton.normalStyle.bgColor = 0xFF210707;
+    clearSectionButton.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
     clearSectionButton.normalStyle.textColor = FlxColor.WHITE;
 
     check_notesSec = new PsychUICheckBox(10, clearSectionButton.y + 25, "Notes", 60);
@@ -1191,7 +1191,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     });
 
     var stepperCopy:PsychUINumericStepper = null;
-    var copyLastButton:PsychUIButton = new PsychUIButton(10, swapSection.y + 30, "Copy last section", function() {
+    var copyLastButton:PsychUIButton = new PsychUIButton(10, swapSection.y + 30, "Copy Last Section", function() {
       saveUndo(_song); // in case you copy from the wrong section and want to easily undo it
       var value:Int = Std.int(stepperCopy.value);
       if (value == 0) return;
@@ -1234,8 +1234,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
       }
       updateGrid(false);
     });
-    copyLastButton.setGraphicSize(80, 30);
-    copyLastButton.updateHitbox();
+    copyLastButton.resize(80, 26);
 
     stepperCopy = new PsychUINumericStepper(copyLastButton.x + 100, copyLastButton.y, 1, 1, -999, 999, 0);
     blockPressWhileTypingOnStepper.push(stepperCopy);
@@ -1321,9 +1320,9 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
       updateGrid(false);
       updateNoteUI();
     });
-    clearLeftSectionButton.normalStyle.bgColor = 0xFF210707;
+    clearLeftSectionButton.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
     clearLeftSectionButton.normalStyle.textColor = FlxColor.WHITE;
-    clearRightSectionButton.normalStyle.bgColor = 0xFF210707;
+    clearRightSectionButton.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
     clearRightSectionButton.normalStyle.textColor = FlxColor.WHITE;
 
     var stepperSectionJump:PsychUINumericStepper = new PsychUINumericStepper(clearSectionButton.x, clearSectionButton.y + 30, 1, 0, 0, 999999, 0);
@@ -1346,7 +1345,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     CopyLoopCount = new PsychUINumericStepper(CopyFutureSectionCount.x - 60, CopyLastSectionCount.y + 40, 1, 1, -16384, 16384, 0);
     blockPressWhileTypingOnStepper.push(CopyLoopCount);
 
-    copyMultiSectButton = new PsychUIButton(CopyFutureSectionCount.x, CopyLastSectionCount.y + 40,
+    copyMultiSectButton = new PsychUIButton(CopyFutureSectionCount.x + 20, CopyLastSectionCount.y + 40,
       "Copy from the last " + Std.int(CopyLastSectionCount.value)
       + " to the next " + Std.int(CopyFutureSectionCount.value) + " sections, "
       + Std.int(CopyLoopCount.value) + " times",
@@ -1429,10 +1428,9 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
         }
         changeSection(curSec); // refresh the grid
       });
-    copyMultiSectButton.color = FlxColor.BLUE;
+    copyMultiSectButton.normalStyle.bgColor = FlxColor.BLUE.getDarkened(0.4);
     copyMultiSectButton.normalStyle.textColor = FlxColor.WHITE;
-    copyMultiSectButton.setGraphicSize(Std.int(copyMultiSectButton.width), Std.int(copyMultiSectButton.height));
-    copyMultiSectButton.updateHitbox();
+    copyMultiSectButton.resize(Std.int(copyMultiSectButton.width), Std.int(copyMultiSectButton.height));
 
     var copyNextButton:PsychUIButton = new PsychUIButton(CopyNextSectionCount.x, CopyNextSectionCount.y + 20, "Copy to the next..", function() {
       var swapNotes:Bool = FlxG.keys.pressed.CONTROL;
@@ -1513,7 +1511,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
       }
       updateGrid(false);
     });
-    copyNextButton.color = FlxColor.CYAN;
+    copyNextButton.normalStyle.bgColor = FlxColor.CYAN.getDarkened(0.4);
     copyNextButton.normalStyle.textColor = FlxColor.WHITE;
 
     deleteSecStart = new PsychUINumericStepper(copyMultiSectButton.x + 80, CopyLastSectionCount.y, 1, 1, -16384, 16384, 0);
@@ -1564,7 +1562,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
             }
         }
     });
-    deleteSections.normalStyle.bgColor = FlxColor.YELLOW;
+    deleteSections.normalStyle.bgColor = FlxColor.YELLOW.getDarkened(0.4);
     deleteSections.normalStyle.textColor = FlxColor.WHITE;
 
     tab_group_section.add(stepperSectionJump);
@@ -1692,7 +1690,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     });
     blockPressWhileScrolling.push(noteTypeDropDown);
 
-    var leftSectionNotetype:PsychUIButton = new PsychUIButton(noteTypeDropDown.x, noteTypeDropDown.y + 40, "Left Side to Notetype", function() {
+    var leftSectionNotetype:PsychUIButton = new PsychUIButton(noteTypeDropDown.x, noteTypeDropDown.y + 40, "Notetype to Left", function() {
       for (i in 0..._song.notes[curSec].sectionNotes.length)
       {
         var note:Array<Dynamic> = _song.notes[curSec].sectionNotes[i];
@@ -1704,7 +1702,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
       }
       updateGrid(false);
     });
-    var rightSectionNotetype:PsychUIButton = new PsychUIButton(leftSectionNotetype.x + 90, leftSectionNotetype.y, "Right Side to Notetype", function() {
+    var rightSectionNotetype:PsychUIButton = new PsychUIButton(leftSectionNotetype.x + 90, leftSectionNotetype.y, "Notetype to Right", function() {
       for (i in 0..._song.notes[curSec].sectionNotes.length)
       {
         var note:Array<Dynamic> = _song.notes[curSec].sectionNotes[i];
@@ -1735,7 +1733,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
 
   function addNoteStackingUI():Void
   {
-    final tab_group_stacking = UI_box.getTab('Note Spamming').menu;
+    final tab_group_stacking = UI_box.getTab('Spam').menu;
 
     check_stackActive = new PsychUICheckBox(10, 10, "Enable EZ Spam Mode", 100);
     check_stackActive.name = 'check_stackActive';
@@ -1747,15 +1745,13 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     var doubleSpamNum:PsychUIButton = new PsychUIButton(stepperStackNum.x, stepperStackNum.y + 20, 'x2 Amount', function() {
       stepperStackNum.value *= 2;
     });
-    doubleSpamNum.setGraphicSize(Std.int(doubleSpamNum.width), Std.int(doubleSpamNum.height));
-    doubleSpamNum.color = FlxColor.GREEN;
+    doubleSpamNum.normalStyle.bgColor = FlxColor.GREEN;
     doubleSpamNum.normalStyle.textColor = FlxColor.WHITE;
 
     var halfSpamNum:PsychUIButton = new PsychUIButton(doubleSpamNum.x + doubleSpamNum.width + 20, doubleSpamNum.y, 'x0.5 Amount', function() {
       stepperStackNum.value /= 2;
     });
-    halfSpamNum.setGraphicSize(Std.int(halfSpamNum.width), Std.int(halfSpamNum.height));
-    halfSpamNum.normalStyle.bgColor = 0xFF210707;
+    halfSpamNum.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
     halfSpamNum.normalStyle.textColor = FlxColor.WHITE;
 
     stepperStackOffset = new PsychUINumericStepper(10, 80, 1, 1, 0, 999999, 4);
@@ -1765,14 +1761,13 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     var doubleSpamMult:PsychUIButton = new PsychUIButton(stepperStackOffset.x, stepperStackOffset.y + 20, 'x2 SM', function() {
       stepperStackOffset.value *= 2;
     });
-    doubleSpamMult.color = FlxColor.GREEN;
+    doubleSpamMult.normalStyle.bgColor = FlxColor.GREEN;
     doubleSpamMult.normalStyle.textColor = FlxColor.WHITE;
 
     var halfSpamMult:PsychUIButton = new PsychUIButton(doubleSpamMult.x + doubleSpamMult.width + 20, doubleSpamMult.y, 'x0.5 SM', function() {
       stepperStackOffset.value /= 2;
     });
-    halfSpamMult.setGraphicSize(Std.int(halfSpamMult.width), Std.int(halfSpamMult.height));
-    halfSpamMult.normalStyle.bgColor = 0xFF210707;
+    halfSpamMult.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
     halfSpamMult.normalStyle.textColor = FlxColor.WHITE;
 
     stepperStackSideOffset = new PsychUINumericStepper(10, 140, 1, 0, -9999, 9999);
@@ -1786,14 +1781,13 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     var doubleShrinker:PsychUIButton = new PsychUIButton(stepperShrinkAmount.x, stepperShrinkAmount.y + 20, 'x2 SH', function() {
       stepperShrinkAmount.value *= 2;
     });
-    doubleShrinker.color = FlxColor.GREEN;
+    doubleShrinker.normalStyle.bgColor = FlxColor.GREEN;
     doubleShrinker.normalStyle.textColor = FlxColor.WHITE;
 
     var halfShrinker:PsychUIButton = new PsychUIButton(doubleShrinker.x + doubleShrinker.width + 20, doubleShrinker.y, 'x0.5 SH', function() {
       stepperShrinkAmount.value /= 2;
     });
-    halfShrinker.setGraphicSize(Std.int(halfShrinker.width), Std.int(halfShrinker.height));
-    halfShrinker.normalStyle.bgColor = 0xFF210707;
+    halfShrinker.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
     halfShrinker.normalStyle.textColor = FlxColor.WHITE;
 
     var shrinkNotesButton:PsychUIButton = new PsychUIButton(10, doubleShrinker.y + 30, "Stretch Notes", function() {
@@ -1827,7 +1821,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
       }
       updateGrid(false);
     });
-    shiftNotesButton.setGraphicSize(Std.int(shiftNotesButton.width), Std.int(shiftNotesButton.height));
+    shiftNotesButton.resize(Std.int(shiftNotesButton.width), Std.int(shiftNotesButton.height));
 
     // ok im adding way too many spamcharting features LOL
 
@@ -1855,7 +1849,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
       _song.notes[curSec].sectionNotes.length <= 30000 ? updateGrid(false) : changeSection(curSec +
         1); // if there's now more than 30,000 notes in the same section then uh.. change to the next section so you don't suffer a crash
     });
-    dupeNotesButton.setGraphicSize(Std.int(dupeNotesButton.width), Std.int(dupeNotesButton.height));
+    dupeNotesButton.resize(Std.int(dupeNotesButton.width), Std.int(dupeNotesButton.height));
 
     tab_group_stacking.add(check_stackActive);
     tab_group_stacking.add(stepperStackNum);
@@ -1996,12 +1990,9 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
         updateGrid();
       }
     });
-    removeButton.setGraphicSize(Std.int(removeButton.height), Std.int(removeButton.height));
-    removeButton.updateHitbox();
-    removeButton.normalStyle.bgColor = 0xFF210707;
+    removeButton.resize(20, 20);
+    removeButton.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
     removeButton.normalStyle.textColor = FlxColor.WHITE;
-    removeButton.text.size = 12;
-    setAllLabelsOffset(removeButton, -30, 0);
     tab_group_event.add(removeButton);
 
     var addButton:PsychUIButton = new PsychUIButton(removeButton.x + removeButton.width + 10, removeButton.y, '+', function() {
@@ -2014,30 +2005,24 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
         updateGrid();
       }
     });
-    addButton.setGraphicSize(Std.int(removeButton.width), Std.int(removeButton.height));
-    addButton.updateHitbox();
-    addButton.color = FlxColor.GREEN;
+    addButton.resize(Std.int(removeButton.width), Std.int(removeButton.height));
+    addButton.normalStyle.bgColor = FlxColor.GREEN;
     addButton.normalStyle.textColor = FlxColor.WHITE;
     addButton.text.size = 12;
-    setAllLabelsOffset(addButton, -30, 0);
     tab_group_event.add(addButton);
 
     var moveLeftButton:PsychUIButton = new PsychUIButton(addButton.x + addButton.width + 20, addButton.y, '<', function() {
       changeEventSelected(-1);
     });
-    moveLeftButton.setGraphicSize(Std.int(addButton.width), Std.int(addButton.height));
-    moveLeftButton.updateHitbox();
+    moveLeftButton.resize(Std.int(addButton.width), Std.int(addButton.height));
     moveLeftButton.text.size = 12;
-    setAllLabelsOffset(moveLeftButton, -30, 0);
     tab_group_event.add(moveLeftButton);
 
     var moveRightButton:PsychUIButton = new PsychUIButton(moveLeftButton.x + moveLeftButton.width + 10, moveLeftButton.y, '>', function() {
       changeEventSelected(1);
     });
-    moveRightButton.setGraphicSize(Std.int(moveLeftButton.width), Std.int(moveLeftButton.height));
-    moveRightButton.updateHitbox();
+    moveRightButton.resize(Std.int(moveLeftButton.width), Std.int(moveLeftButton.height));
     moveRightButton.text.size = 12;
-    setAllLabelsOffset(moveRightButton, -30, 0);
     tab_group_event.add(moveRightButton);
 
     selectedEventText = new FlxText(addButton.x - 100, addButton.y + addButton.height + 6, (moveRightButton.x - addButton.x) + 186, 'Selected Event: None');
@@ -2098,7 +2083,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
 
   function addChartingUI()
   {
-    final tab_group_chart = UI_box.getTab('Charting').menu;
+    final tab_group_chart = UI_box.getTab('Chart').menu;
 
     #if desktop
     if (FlxG.save.data.chart_waveformInst == null) FlxG.save.data.chart_waveformInst = false;
@@ -2166,8 +2151,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     lilBuddiesBox.checked = FlxG.save.data.lilBuddies;
     lilBuddiesBox.onClick = function() {
       FlxG.save.data.lilBuddies = lilBuddiesBox.checked;
-      lilBf.visible = lilBuddiesBox.checked;
-      lilOpp.visible = lilBuddiesBox.checked;
+      lilBf.visible = lilBf.active = lilOpp.visible = lilOpp.active = lilBuddiesBox.checked;
       lilStage.visible = lilBuddiesBox.checked;
     };
 
@@ -2178,7 +2162,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
       FlxG.save.data.allowUndo = saveUndoCheck.checked;
     };
 
-    check_vortex = new PsychUICheckBox(10, 140, "Vortex Editor (BETA)", 100);
+    check_vortex = new PsychUICheckBox(10, 150, "Vortex Editor (BETA)", 100);
     if (FlxG.save.data.chart_vortex == null) FlxG.save.data.chart_vortex = false;
     check_vortex.checked = FlxG.save.data.chart_vortex;
 
@@ -2242,9 +2226,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     if (FlxG.save.data.chart_metronome == null) FlxG.save.data.chart_metronome = false;
     metronome.checked = FlxG.save.data.chart_metronome;
 
-    metronomeStepper = new PsychUINumericStepper(12, 55, 5, _song.bpm, 1, 1500, 1);
-    metronomeOffsetStepper = new PsychUINumericStepper(metronomeStepper.x + 68, metronomeStepper.y, 25, 0, 0, 1000, 1);
-    blockPressWhileTypingOnStepper.push(metronomeStepper);
+    metronomeOffsetStepper = new PsychUINumericStepper(15, 55, 25, 0, 0, 1000, 1);
     blockPressWhileTypingOnStepper.push(metronomeOffsetStepper);
 
     disableAutoScrolling = new PsychUICheckBox(metronome.x + 120, metronome.y, "Disable Autoscroll (Not Recommended)", 120, function() {
@@ -2277,9 +2259,9 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     blockPressWhileTypingOnStepper.push(hitsoundVolume);
 
     #if FLX_PITCH
-    sliderRate = new PsychUISlider(metronomeOffsetStepper.x + 160, metronomeStepper.y - 30, function(v:Float) {
+    sliderRate = new PsychUISlider(120, 120, function(v:Float) {
       playbackSpeed = v;
-    }, 1, 0.5, 3, 150);
+    }, 1, 0.25, 4, 150);
     for (i in [
       sliderRate.labelText,
       sliderRate.minText,
@@ -2316,16 +2298,11 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
           idleMusic.pauseMusic();
       }
     };
-    var metrononeS:FlxText = new FlxText(metronomeStepper.x, metronomeStepper.y - 15, 0, 'BPM:');
-    var metrononeO:FlxText = new FlxText(metronomeOffsetStepper.x, metronomeOffsetStepper.y - 15, 0, 'Offset (ms):');
+    var metronomeO:FlxText = new FlxText(metronomeOffsetStepper.x, metronomeOffsetStepper.y - 15, 0, 'Offset (ms):');
+    metronomeO.setFormat(Paths.font("vcr.ttf"), 12, FlxColor.WHITE);
 
-    for (format in [metrononeS, metrononeO])
-      format.setFormat(Paths.font("vcr.ttf"), 12, FlxColor.WHITE);
-
-    tab_group_chart.add(metrononeS);
-    tab_group_chart.add(metrononeO);
+    tab_group_chart.add(metronomeO);
     tab_group_chart.add(metronome);
-    tab_group_chart.add(metronomeStepper);
     tab_group_chart.add(metronomeOffsetStepper);
     tab_group_chart.add(disableAutoScrolling);
     #if desktop
@@ -2350,6 +2327,11 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     tab_group_chart.add(check_showGrid);
     tab_group_chart.add(playSoundBf);
     tab_group_chart.add(playSoundDad);
+
+    tab_group_chart.add(new FlxText(instVolume.x, instVolume.y - 15, 0, 'Inst Volume'));
+    tab_group_chart.add(new FlxText(voicesVolume.x, voicesVolume.y - 15, 0, 'Main Vocals'));
+    tab_group_chart.add(new FlxText(voicesOppVolume.x, voicesOppVolume.y - 15, 0, 'Opp. Vocals'));
+    tab_group_chart.add(new FlxText(hitsoundVolume.x, hitsoundVolume.y - 15, 0, 'Hitsound Volume'));
   }
 
   function pauseVocals()
@@ -3128,6 +3110,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
 
     playbackSpeed = FlxMath.bound(playbackSpeed, 0.25, 4);
 
+    if (sliderRate != null && !sliderRate.movingHandle) sliderRate.value = playbackSpeed;
     FlxG.sound.music.pitch = playbackSpeed;
     vocals.pitch = playbackSpeed;
     opponentVocals.pitch = playbackSpeed;
@@ -3215,19 +3198,11 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
       }
     });
 
-    if (metronome.checked && lastConductorPos != Conductor.songPosition)
-    {
-      var metroInterval:Float = 60 / metronomeStepper.value;
-      var metroStep:Int = Math.floor(((Conductor.songPosition + metronomeOffsetStepper.value) / metroInterval) / 1000);
-      var lastMetroStep:Int = Math.floor(((lastConductorPos + metronomeOffsetStepper.value) / metroInterval) / 1000);
-      if (metroStep != lastMetroStep)
-      {
+    if (metronome.checked && Math.floor(Conductor.getBeat(lastConductorPos + metronomeOffsetStepper.value)) != Math.floor(Conductor.getBeat(Conductor.songPosition + metronomeOffsetStepper.value)))
         FlxG.sound.play(Paths.sound('Metronome_Tick'));
-        // trace('Ticked');
-      }
-    }
 
     lastConductorPos = Conductor.songPosition;
+    if (songSlider != null && !songSlider.movingHandle && FlxG.sound.music != null) songSlider.value = FlxG.sound.music.time;
     refreshPresence();
     super.update(elapsed);
     idleMusic.update(elapsed);
@@ -3296,7 +3271,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     }
     else if (id == PsychUISlider.CHANGE_EVENT)
     {
-      if (sender == sliderRate) playbackSpeed = #if FLX_PITCH Std.int(sliderRate.value) #else 1.0 #end;
+      if (sender == sliderRate) playbackSpeed = #if FLX_PITCH sliderRate.value #else 1.0 #end;
     }
     else if (id == PsychUICheckBox.CLICK_EVENT)
     {
@@ -3304,7 +3279,6 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
       {
         _song.notes[curSec].mustHitSection = check_mustHitSection.checked;
         updateHeads();
-        _song.notes[curSec].mustHitSection = check.checked;
 
         // one cool optimization for this: we can just swap every note's mustPress!
         for (note in curRenderedNotes.members)
@@ -3346,7 +3320,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
       }
       else if (sender == check_changeBPM)
       {
-        applyBPMEdit(() -> _song.notes[curSec].changeBPM = check.checked);
+        applyBPMEdit(() -> _song.notes[curSec].changeBPM = check_changeBPM.checked);
         // FlxG.log.add('changed bpm shit');
       }
       else if (sender == check_altAnim) _song.notes[curSec].altAnim = check_altAnim.checked;
