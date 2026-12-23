@@ -31,6 +31,7 @@ typedef SelectedNoteData =
   group:FlxTypedGroup<Note>
 }
 
+// I kinda wanna do something with these eventually, but idk yet
 typedef UndoStruct =
 {
   var action:UndoAction;
@@ -208,6 +209,10 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
   var _file:FileReference;
   var UI_box:PsychUIBox;
 
+  static var theme:ChartingTheme = DEFAULT; // static so it doesn't reset without FlxSave for now, still resets when you exit the game though
+  var bg:FlxSprite;
+  var uiButtonColor:FlxColor = 0xFFAAAAAA; // default button color
+
   /**
    * Array of notes showing when each section STARTS in STEPS
    * Usually rounded up??
@@ -249,7 +254,6 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
   var gridBG:FlxSprite;
   var nextGridBG:FlxSprite;
 
-  var daquantspot = 0;
   var curEventSelected:Int = 0;
   var curUndoIndex = 0;
   var curRedoIndex = 0;
@@ -370,10 +374,10 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     idleMusicAllow = FlxG.save.data.idleMusicAllowed;
 
     ignoreWarnings = FlxG.save.data.ignoreWarnings;
-    final bg:FlxSprite = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
+    bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
     bg.scrollFactor.set();
-    bg.color = 0xFF222222;
     add(bg);
+    changeTheme(theme, false); // sets bg + grid colors before the grid is built
 
     lilStage = new FlxSprite(32, 432).loadGraphic(Paths.image("chartEditor/lilStage"));
     lilStage.scrollFactor.set();
@@ -629,8 +633,150 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     add(fullTipText);
 
     updateGrid();
+    applyUITheme(); // the widgets exist now
 
     super.create();
+  }
+
+  var gridColors:Array<FlxColor>;
+  var gridColorsOther:Array<FlxColor>;
+
+  function changeTheme(changeTo:ChartingTheme, ?doSave:Bool = true)
+  {
+    final oldTheme:ChartingTheme = theme;
+    theme = changeTo;
+    /*
+    chartEditorSave.data.theme = changeTo;
+    if (doSave)
+      chartEditorSave.flush();
+    */
+
+    switch (theme)
+    {
+      case LIGHT:
+        bg.color = 0xFFA0A0A0;
+        gridColors = [0xFFDFDFDF, 0xFFBFBFBF];
+        gridColorsOther = [0xFF5F5F5F, 0xFF4A4A4A];
+      case DARK:
+        bg.color = 0xFF222222;
+        gridColors = [0xFF3F3F3F, 0xFF2F2F2F];
+        gridColorsOther = [0xFF1F1F1F, 0xFF111111];
+      case VSLICE:
+        bg.color = 0xFF673AB7;
+        gridColors = [0xFFD0D0D0, 0xFFAFAFAF];
+        gridColorsOther = [0xFF595959, 0xFF464646];
+      /*
+      case CUSTOM:
+        bg.color = CoolUtil.colorFromString(chartEditorSave.data.customBgColor);
+        gridColors = [
+          CoolUtil.colorFromString(chartEditorSave.data.customGridColors[0]),
+          CoolUtil.colorFromString(chartEditorSave.data.customGridColors[1])
+        ];
+        gridColorsOther = [
+          CoolUtil.colorFromString(chartEditorSave.data.customNextGridColors[0]),
+          CoolUtil.colorFromString(chartEditorSave.data.customNextGridColors[1])
+        ];
+      */
+      default:
+        bg.color = 0xFF303030;
+        gridColors = [0xFFDFDFDF, 0xFFBFBFBF];
+        gridColorsOther = [0xFF5F5F5F, 0xFF4A4A4A];
+    }
+
+    if (gridBG != null && theme != oldTheme)
+    {
+      lastGridZoom = -1;
+      reloadGridLayer();
+    }
+    applyUITheme();
+  }
+
+  function applyUITheme():Void
+  {
+    if (UI_box == null) return;
+
+    var panel:FlxColor = FlxColor.BLACK;
+    var panelAlpha:Float = 0.6;
+    var panelText:FlxColor = FlxColor.WHITE;
+    var activeTab:FlxColor = FlxColor.WHITE;
+    var activeTabText:FlxColor = FlxColor.BLACK;
+    var buttonBg:FlxColor = 0xFFAAAAAA;
+    var buttonText:FlxColor = FlxColor.BLACK;
+    var hudText:FlxColor = FlxColor.WHITE;
+
+    switch (theme)
+    {
+      case LIGHT:
+        panel = 0xFFE6E6E6;
+        panelAlpha = 0.9;
+        panelText = FlxColor.BLACK;
+        activeTab = 0xFF404040;
+        activeTabText = FlxColor.WHITE;
+        buttonBg = 0xFFBFBFBF;
+        hudText = FlxColor.BLACK;
+      case DARK:
+        panel = 0xFF0D0D0D;
+        panelAlpha = 0.8;
+        activeTab = 0xFF4A4A4A;
+        activeTabText = FlxColor.WHITE;
+        buttonBg = 0xFF4F4F4F;
+        buttonText = FlxColor.WHITE;
+      case VSLICE:
+        panel = 0xFF2A1650;
+        panelAlpha = 0.85;
+        activeTab = 0xFFB39DDB;
+        buttonBg = 0xFFB39DDB;
+      default:
+    }
+
+    UI_box.bg.color = panel;
+    UI_box.bg.alpha = panelAlpha;
+    UI_box.selectedStyle = {bgColor: activeTab, textColor: activeTabText, bgAlpha: 1};
+    UI_box.hoverStyle = {bgColor: activeTab, textColor: activeTabText, bgAlpha: 0.6};
+    UI_box.unselectedStyle = {bgColor: panel, textColor: panelText, bgAlpha: panelAlpha};
+    UI_box.forceCheckNext = true;
+
+    for (tab in UI_box.tabs)
+    {
+      for (member in tab.menu.members)
+      {
+        if (Std.isOfType(member, PsychUIButton))
+        {
+          final button:PsychUIButton = cast member;
+          // Leave the red/green/etc. accent buttons alone
+          if (button.normalStyle.bgColor == uiButtonColor)
+          {
+            button.normalStyle.bgColor = buttonBg;
+            button.normalStyle.textColor = buttonText;
+            button.forceCheckNext = true;
+          }
+        }
+        else if (Std.isOfType(member, PsychUICheckBox))
+        {
+          final check:PsychUICheckBox = cast member;
+          check.text.color = panelText;
+        }
+        else if (Std.isOfType(member, PsychUISlider)) themeSlider(cast member, panelText);
+        else if (Std.isOfType(member, FlxText))
+        {
+          final label:FlxText = cast member;
+          label.color = panelText;
+        }
+      }
+    }
+    uiButtonColor = buttonBg;
+
+    // These sit directly on the background, not inside the box
+    if (songSlider != null) themeSlider(songSlider, hudText);
+    if (bpmTxt != null) bpmTxt.color = hudText;
+    if (zoomTxt != null) zoomTxt.color = hudText;
+  }
+
+  function themeSlider(slider:PsychUISlider, color:FlxColor):Void
+  {
+    slider.bar.color = color;
+    for (text in [slider.labelText, slider.minText, slider.maxText, slider.valueText])
+      text.color = color;
   }
 
   var check_mute_inst:PsychUICheckBox = null;
@@ -663,7 +809,6 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     check_voices.checked = _song.needsVoices;
     check_voices.onClick = function() {
       _song.needsVoices = check_voices.checked;
-      // trace('CHECKED!');
     };
 
     var saveButton:PsychUIButton = new PsychUIButton(110, 8, "Save", function() {
@@ -1028,6 +1173,14 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     tab_group_data.add(new FlxText(creditIconInputText.x, creditIconInputText.y - 15, 0, 'Credit Icon:'));
     tab_group_data.add(winNameInputText);
     tab_group_data.add(new FlxText(winNameInputText.x, winNameInputText.y - 15, 0, 'Window Name:'));
+
+    var themeDropDown = new PsychUIDropDownMenu(180, 30, ['default', 'light', 'dark', 'vslice'], function(id:Int, name:String) {
+      changeTheme(cast name);
+    });
+    themeDropDown.selectedLabel = cast theme;
+    blockPressWhileScrolling.push(themeDropDown);
+    tab_group_data.add(new FlxText(themeDropDown.x, themeDropDown.y - 15, 0, 'Editor Theme:'));
+    tab_group_data.add(themeDropDown); // added last so its list draws on top
   }
 
   var stepperBeats:PsychUINumericStepper;
@@ -2246,7 +2399,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     blockPressWhileTypingOnStepper.push(voicesVolume);
 
     voicesOppVolume = new PsychUINumericStepper(instVolume.x + 200, instVolume.y, 0.1, 1, 0, 1, 1);
-    voicesOppVolume.value = vocals.volume;
+    voicesOppVolume.value = opponentVocals != null ? opponentVocals.volume : 1;
     voicesOppVolume.name = 'voices_opp_volume';
     blockPressWhileTypingOnStepper.push(voicesOppVolume);
 
@@ -2633,6 +2786,11 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     _song.songCreditBarPath = creditPathInputText.text;
 
     _song.windowName = winNameInputText.text;
+    _song.splashSkin = noteSplashesInputText.text;
+    _song.gameOverChar = gameOverCharacterInputText.text.length > 0 ? gameOverCharacterInputText.text : null;
+    _song.gameOverSound = gameOverSoundInputText.text.length > 0 ? gameOverSoundInputText.text : null;
+    _song.gameOverLoop = gameOverLoopInputText.text.length > 0 ? gameOverLoopInputText.text : null;
+    _song.gameOverEnd = gameOverEndInputText.text.length > 0 ? gameOverEndInputText.text : null;
 
     if (event7InputText.text == null || event7InputText.text == '')
     {
@@ -2922,16 +3080,8 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
 
       if (FlxG.keys.justPressed.TAB)
       {
-        if (FlxG.keys.pressed.SHIFT)
-        {
-          UI_box.selectedIndex -= 1;
-          if (UI_box.selectedIndex < 0) UI_box.selectedIndex = 2;
-        }
-        else
-        {
-          UI_box.selectedIndex += 1;
-          if (UI_box.selectedIndex >= 3) UI_box.selectedIndex = 0;
-        }
+        final step:Int = FlxG.keys.pressed.SHIFT ? -1 : 1;
+        UI_box.selectedIndex = (UI_box.selectedIndex + step + UI_box.tabs.length) % UI_box.tabs.length;
       }
 
       if (FlxG.keys.justPressed.SPACE)
@@ -3247,6 +3397,24 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
         reloadGridLayer();
       }
       else if (sender == stepperSpeed) _song.speed = stepperSpeed.value;
+      else if (sender == stepperSusLength)
+      {
+        if (curSelectedNote != null && curSelectedNote[2] != null)
+        {
+          curSelectedNote[2] = stepperSusLength.value * (15000 / secBPM(getSectionAtTime(curSelectedNote[0])));
+          updateGrid();
+        }
+      }
+      else if (sender == instVolume) FlxG.sound.music.volume = check_mute_inst.checked ? 0 : instVolume.value;
+      else if (sender == voicesVolume)
+      {
+        if (vocals != null) vocals.volume = check_mute_vocals.checked ? 0 : voicesVolume.value;
+      }
+      else if (sender == voicesOppVolume)
+      {
+        if (opponentVocals != null) opponentVocals.volume = check_mute_vocals_opponent.checked ? 0 : voicesOppVolume.value;
+      }
+      else if (sender == hitsoundVolume) FlxG.save.data.chart_hitsoundVolume = hitsoundVol = hitsoundVolume.value;
       else if (sender == stepperBPM)
       {
         if (stepperBPM.value > 0) applyBPMEdit(() -> _song.bpm = stepperBPM.value);
@@ -3324,6 +3492,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
         // FlxG.log.add('changed bpm shit');
       }
       else if (sender == check_altAnim) _song.notes[curSec].altAnim = check_altAnim.checked;
+      else if (sender == check_crossFade) _song.notes[curSec].crossFade = check_crossFade.checked;
     }
   }
 
@@ -3413,26 +3582,27 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     return sprite;
   }
 
-  function getCheckerTile():flixel.graphics.FlxGraphic
+  function getCheckerTile(colors:Array<FlxColor>):flixel.graphics.FlxGraphic
   {
-    var key:String = 'chart_editor_grid_tile';
+    // The colors are part of the key, so each theme gets its own cached tile
+    var key:String = 'chart_editor_grid_tile_' + colors[0].toHexString() + '_' + colors[1].toHexString();
     var cached:flixel.graphics.FlxGraphic = FlxG.bitmap.get(key);
     if (cached != null) return cached;
 
-    var tile:openfl.display.BitmapData = new openfl.display.BitmapData(GRID_SIZE * 2, GRID_SIZE * 2, true, 0xffe7e6e6);
-    tile.fillRect(new Rectangle(GRID_SIZE, 0, GRID_SIZE, GRID_SIZE), 0xffd9d5d5);
-    tile.fillRect(new Rectangle(0, GRID_SIZE, GRID_SIZE, GRID_SIZE), 0xffd9d5d5);
+    var tile:openfl.display.BitmapData = new openfl.display.BitmapData(GRID_SIZE * 2, GRID_SIZE * 2, true, colors[0]);
+    tile.fillRect(new Rectangle(GRID_SIZE, 0, GRID_SIZE, GRID_SIZE), colors[1]);
+    tile.fillRect(new Rectangle(0, GRID_SIZE, GRID_SIZE, GRID_SIZE), colors[1]);
     return FlxG.bitmap.add(tile, false, key);
   }
 
   static inline var CHECKER_SEGMENT:Int = GRID_SIZE * 100;
 
-  function addCheckerboard(top:Float, height:Float):Void
+  function addCheckerboard(top:Float, height:Float, colors:Array<FlxColor>):Void
   {
     var offset:Float = 0;
     while (offset < height)
     {
-      var segment:FlxTiledSprite = new FlxTiledSprite(getCheckerTile(), GRID_SIZE * 9, Math.min(CHECKER_SEGMENT, height - offset));
+      var segment:FlxTiledSprite = new FlxTiledSprite(getCheckerTile(colors), GRID_SIZE * 9, Math.min(CHECKER_SEGMENT, height - offset));
       segment.y = top + offset;
       segment.active = false;
       gridLayer.add(segment);
@@ -3440,13 +3610,13 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     }
   }
 
-  function makeGridBackground(top:Float, height:Float):FlxSprite
+  function makeGridBackground(top:Float, height:Float, colors:Array<FlxColor>):FlxSprite
   {
-    var background:FlxSprite = makeSolid(0, top, GRID_SIZE * 9, height, 0xffe7e6e6);
+    var background:FlxSprite = makeSolid(0, top, GRID_SIZE * 9, height, colors[0]);
     if (showTheGrid)
     {
       background.visible = false;
-      addCheckerboard(top, height);
+      addCheckerboard(top, height, colors);
     }
     return background;
   }
@@ -3484,7 +3654,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
 
     var previousGridSprites:Array<FlxSprite> = gridLayer.members.copy();
     gridLayer.clear();
-    gridBG = makeGridBackground(0, Std.int(GRID_SIZE * curBeats * 4 * zoomList[curZoom]));
+    gridBG = makeGridBackground(0, Std.int(GRID_SIZE * curBeats * 4 * zoomList[curZoom]), gridColors);
 
     #if desktop
     if (FlxG.save.data.chart_waveformInst || FlxG.save.data.chart_waveformVoices || FlxG.save.data.chart_waveformOppVoices)
@@ -3497,7 +3667,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     nextGridBG = null;
     if (hasNextSec)
     {
-      nextGridBG = makeGridBackground(gridBG.height, Std.int(GRID_SIZE * nextBeats * 4 * zoomList[curZoom]));
+      nextGridBG = makeGridBackground(gridBG.height, Std.int(GRID_SIZE * nextBeats * 4 * zoomList[curZoom]), gridColorsOther);
       nextGridBG.y = gridBG.height;
       leHeight = Std.int(gridBG.height + nextGridBG.height);
     }
@@ -3505,20 +3675,19 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     if (nextGridBG != null) gridLayer.add(nextGridBG);
     gridLayer.add(gridBG);
 
-    if (nextGridBG != null)
-    {
-      var gridBlack:FlxSprite = makeSolid(0, gridBG.height, GRID_SIZE * 9, nextGridBG.height, FlxColor.BLACK);
-      gridBlack.alpha = 0.4;
-      gridLayer.add(gridBlack);
-    }
-
     var gridBlackLine:FlxSprite = makeSolid(gridBG.x + gridBG.width - (GRID_SIZE * 4), 0, 2, leHeight, FlxColor.BLACK);
     gridLayer.add(gridBlackLine);
 
     if (vortex)
     {
-      for (i in 1...4)
-        gridLayer.add(makeSolid(gridBG.x, (GRID_SIZE * (4 * curZoom)) * i, gridBG.width, 1, 0x44FF0000));
+      // curZoom is an index into zoomList, not the zoom itself
+      final beatHeight:Float = GRID_SIZE * 4 * zoomList[curZoom];
+      var lineY:Float = beatHeight;
+      while (lineY < gridBG.height)
+      {
+        gridLayer.add(makeSolid(gridBG.x, lineY, gridBG.width, 1, 0x44FF0000));
+        lineY += beatHeight;
+      }
     }
 
     var gridBlackLine:FlxSprite = makeSolid(gridBG.x + GRID_SIZE, 0, 2, leHeight, FlxColor.BLACK);
