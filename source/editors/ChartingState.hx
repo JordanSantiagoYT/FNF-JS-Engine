@@ -5055,15 +5055,15 @@ class SelectionNote extends FlxSprite
 
   public var texture(default, set):String = null;
 
-  private function set_texture(value:String):String
+	private function set_texture(value:String):String
   {
-    if (texture != value)
-    {
-      texture = (value != null ? value : "NOTE_assets");
-      reloadNote();
-    }
-    return value;
-  }
+		if(texture != value) {
+			texture = (value != null ? value : "noteskins/NOTE_assets" + Note.getNoteSkinPostfix());
+      if (!Paths.fileExists('images/$texture.png', IMAGE)) texture = Note.defaultNoteSkin;
+			reloadNote();
+		}
+		return value;
+	}
 
   public function new(x:Float, y:Float, leData:Int)
   {
@@ -5083,6 +5083,15 @@ class SelectionNote extends FlxSprite
     }
     noteData = leData;
     super(x, y);
+
+    var skin:String = null;
+		if(PlayState.SONG != null && PlayState.SONG.arrowSkin != null && PlayState.SONG.arrowSkin.length > 1) skin = PlayState.SONG.arrowSkin;
+		else skin = Note.defaultNoteSkin;
+
+		var customSkin:String = skin + Note.getNoteSkinPostfix();
+		if(Paths.fileExists('images/$customSkin.png', IMAGE)) skin = customSkin;
+
+		texture = skin; //Load texture and anims
 
     scrollFactor.set(1, 1);
   }
