@@ -155,6 +155,8 @@ class PsychUIBox extends FlxSpriteGroup
 						}
 						_lastTab = selectedTab;
 						selectedTab = tab;
+						selectedTab.menu.x = x;
+						selectedTab.menu.y = y + tabHeight;
 						_lastClick = 0;
 						if(broadcastBoxEvents) PsychUIEventHandler.event(CLICK_EVENT, this);
 					}
@@ -168,13 +170,14 @@ class PsychUIBox extends FlxSpriteGroup
 			}
 		}
 
+		if(selectedTab != null && !isMinimized)
+			selectedTab.updateMenu(this, elapsed);
+
 		if(_ignoreTabUpdate)
 		{
 			if(broadcastBoxEvents)
 				PsychUIEventHandler.event(MINIMIZE_EVENT, this);
 		}
-		else if(selectedTab != null && !isMinimized)
-			selectedTab.updateMenu(this, elapsed);
 
 		if(minimizeOnFocusLost && FlxG.mouse.justPressed && !isMinimized && !FlxG.mouse.overlaps(bg, camera))
 		{
