@@ -266,6 +266,7 @@ class PsychUIBox extends FlxSpriteGroup
 			@:bypassAccessor selectedName = null;
 			@:bypassAccessor selectedIndex = -1;
 		}
+		forceCheckNext = true;
 		return (selectedTab = v);
 	}
 
