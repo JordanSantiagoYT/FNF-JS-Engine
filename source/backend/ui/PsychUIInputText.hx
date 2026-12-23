@@ -625,6 +625,8 @@ class PsychUIInputText extends FlxSpriteGroup
 	var _boundaries:Array<Float> = [];
 	function set_text(v:String)
 	{
+		if (_boundaries == null) return '';
+
 		_boundaries.resize(0);
 		v = filter(v);
 

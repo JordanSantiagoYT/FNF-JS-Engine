@@ -82,7 +82,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
   private var noteTypeMap:Map<String, Null<Int>> = new Map<String, Null<Int>>();
 
   public var ignoreWarnings = false;
-  public var showTheGrid = false;
+  public var showTheGrid = true;
   public var undos = [];
   public var redos = [];
 
@@ -208,8 +208,9 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
 
   var _file:FileReference;
   var UI_box:PsychUIBox;
+  var chartEditorSave:FlxSave;
 
-  static var theme:ChartingTheme = DEFAULT; // static so it doesn't reset without FlxSave for now, still resets when you exit the game though
+  var theme:ChartingTheme = DEFAULT; 
   var bg:FlxSprite;
   var uiButtonColor:FlxColor = 0xFFAAAAAA; // default button color
 
@@ -361,6 +362,9 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     RGBPalettePool.clear();
     Paths.initDefaultSkin(_song.arrowSkin);
 
+    chartEditorSave = new FlxSave();
+		chartEditorSave.bind('chart_editor_data', CoolUtil.getSavePath());
+
     #if DISCORD_ALLOWED
     // Updating Discord Rich Presence
     DiscordClient.changePresence("Chart Editor - Charting " + StringTools.replace(_song.song, '-', ' '),
@@ -369,15 +373,21 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
 
     FlxG.autoPause = true; // this might help with some issues
 
-    vortex = FlxG.save.data.chart_vortex;
-    showTheGrid = FlxG.save.data.showGrid;
-    idleMusicAllow = FlxG.save.data.idleMusicAllowed;
+    if(chartEditorSave.data.showGrid != null) showTheGrid = chartEditorSave.data.showGrid;
+		if(chartEditorSave.data.idleMusicAllowed != null) idleMusicAllow = chartEditorSave.data.idleMusicAllowed;
+		if(chartEditorSave.data.vortex != null) vortex = chartEditorSave.data.vortex;
 
-    ignoreWarnings = FlxG.save.data.ignoreWarnings;
+    if(chartEditorSave.data.customBgColor == null) chartEditorSave.data.customBgColor = '303030';
+		if(chartEditorSave.data.customGridColors == null || chartEditorSave.data.customGridColors.length < 2)
+			chartEditorSave.data.customGridColors = ['DFDFDF', 'BFBFBF'];
+		if(chartEditorSave.data.customNextGridColors == null || chartEditorSave.data.customNextGridColors.length < 2)
+			chartEditorSave.data.customNextGridColors = ['5F5F5F', '4A4A4A'];
+
+    ignoreWarnings = chartEditorSave.data.ignoreWarnings;
     bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
     bg.scrollFactor.set();
     add(bg);
-    changeTheme(theme, false); // sets bg + grid colors before the grid is built
+		changeTheme(chartEditorSave.data.theme != null ? chartEditorSave.data.theme : DEFAULT, false);
 
     lilStage = new FlxSprite(32, 432).loadGraphic(Paths.image("chartEditor/lilStage"));
     lilStage.scrollFactor.set();
@@ -409,8 +419,8 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     }
     lilOpp.scrollFactor.set();
     add(lilOpp);
-    lilBf.visible = lilBf.active = lilOpp.visible = lilOpp.active = FlxG.save.data.lilBuddies;
-    lilStage.visible = FlxG.save.data.lilBuddies;
+    lilBf.visible = lilBf.active = lilOpp.visible = lilOpp.active = chartEditorSave.data.lilBuddies;
+    lilStage.visible = chartEditorSave.data.lilBuddies;
 
     gridLayer = new FlxTypedGroup<FlxSprite>();
     add(gridLayer);
@@ -653,11 +663,9 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
   {
     final oldTheme:ChartingTheme = theme;
     theme = changeTo;
-    /*
+    
     chartEditorSave.data.theme = changeTo;
-    if (doSave)
-      chartEditorSave.flush();
-    */
+    if (doSave) chartEditorSave.flush();
 
     switch (theme)
     {
@@ -673,7 +681,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
         bg.color = 0xFF673AB7;
         gridColors = [0xFFD0D0D0, 0xFFAFAFAF];
         gridColorsOther = [0xFF595959, 0xFF464646];
-      /*
+      
       case CUSTOM:
         bg.color = CoolUtil.colorFromString(chartEditorSave.data.customBgColor);
         gridColors = [
@@ -684,14 +692,14 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
           CoolUtil.colorFromString(chartEditorSave.data.customNextGridColors[0]),
           CoolUtil.colorFromString(chartEditorSave.data.customNextGridColors[1])
         ];
-      */
+
       default:
         bg.color = 0xFF303030;
         gridColors = [0xFFDFDFDF, 0xFFBFBFBF];
         gridColorsOther = [0xFF5F5F5F, 0xFF4A4A4A];
     }
 
-    if (gridBG != null && theme != oldTheme)
+    if (gridBG != null && (theme != oldTheme || theme == CUSTOM))
     {
       lastGridZoom = -1;
       reloadGridLayer();
@@ -2248,44 +2256,44 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     final tab_group_chart = UI_box.getTab('Chart').menu;
 
     #if desktop
-    if (FlxG.save.data.chart_waveformInst == null) FlxG.save.data.chart_waveformInst = false;
-    if (FlxG.save.data.chart_waveformVoices == null) FlxG.save.data.chart_waveformVoices = false;
-    if (FlxG.save.data.chart_waveformOppVoices == null) FlxG.save.data.chart_waveformOppVoices = false;
+    if (chartEditorSave.data.waveformInst == null) chartEditorSave.data.waveformInst = false;
+    if (chartEditorSave.data.waveformVoices == null) chartEditorSave.data.waveformVoices = false;
+    if (chartEditorSave.data.waveformOppVoices == null) chartEditorSave.data.waveformOppVoices = false;
 
     var waveformUseInstrumental:PsychUICheckBox = null;
     var waveformUseVoices:PsychUICheckBox = null;
     var waveformUseOppVoices:PsychUICheckBox = null;
 
     waveformUseInstrumental = new PsychUICheckBox(10, 90, "Waveform\n(Instrumental)", 85);
-    waveformUseInstrumental.checked = FlxG.save.data.chart_waveformInst;
+    waveformUseInstrumental.checked = chartEditorSave.data.waveformInst;
     waveformUseInstrumental.onClick = function() {
       waveformUseVoices.checked = false;
       waveformUseOppVoices.checked = false;
-      FlxG.save.data.chart_waveformVoices = false;
-      FlxG.save.data.chart_waveformOppVoices = false;
-      FlxG.save.data.chart_waveformInst = waveformUseInstrumental.checked;
+      chartEditorSave.data.waveformVoices = false;
+      chartEditorSave.data.waveformOppVoices = false;
+      chartEditorSave.data.waveformInst = waveformUseInstrumental.checked;
       updateWaveform();
     };
 
     waveformUseVoices = new PsychUICheckBox(waveformUseInstrumental.x + 100, waveformUseInstrumental.y, "Waveform\n(Main Vocals)", 85);
-    waveformUseVoices.checked = FlxG.save.data.chart_waveformVoices && !waveformUseInstrumental.checked;
+    waveformUseVoices.checked = chartEditorSave.data.waveformVoices && !waveformUseInstrumental.checked;
     waveformUseVoices.onClick = function() {
       waveformUseInstrumental.checked = false;
       waveformUseOppVoices.checked = false;
-      FlxG.save.data.chart_waveformInst = false;
-      FlxG.save.data.chart_waveformOppVoices = false;
-      FlxG.save.data.chart_waveformVoices = waveformUseVoices.checked;
+      chartEditorSave.data.waveformInst = false;
+      chartEditorSave.data.waveformOppVoices = false;
+      chartEditorSave.data.waveformVoices = waveformUseVoices.checked;
       updateWaveform();
     };
 
     waveformUseOppVoices = new PsychUICheckBox(waveformUseInstrumental.x + 200, waveformUseInstrumental.y, "Waveform\n(Opp. Vocals)", 85);
-    waveformUseOppVoices.checked = FlxG.save.data.chart_waveformOppVoices && !waveformUseVoices.checked;
+    waveformUseOppVoices.checked = chartEditorSave.data.waveformOppVoices && !waveformUseVoices.checked;
     waveformUseOppVoices.onClick = function() {
       waveformUseInstrumental.checked = false;
       waveformUseVoices.checked = false;
-      FlxG.save.data.chart_waveformInst = false;
-      FlxG.save.data.chart_waveformVoices = false;
-      FlxG.save.data.chart_waveformOppVoices = waveformUseOppVoices.checked;
+      chartEditorSave.data.waveformInst = false;
+      chartEditorSave.data.waveformVoices = false;
+      chartEditorSave.data.waveformOppVoices = waveformUseOppVoices.checked;
       updateWaveform();
     };
     #end
@@ -2299,58 +2307,58 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
       FlxG.sound.music.volume = vol;
     };
     mouseScrollingQuant = new PsychUICheckBox(10, 180, "Mouse Scrolling Quantization", 100);
-    if (FlxG.save.data.mouseScrollingQuant == null) FlxG.save.data.mouseScrollingQuant = false;
-    mouseScrollingQuant.checked = FlxG.save.data.mouseScrollingQuant;
-    mouseQuant = FlxG.save.data.mouseScrollingQuant;
+    if (chartEditorSave.data.mouseScrollingQuant == null) chartEditorSave.data.mouseScrollingQuant = false;
+    mouseScrollingQuant.checked = chartEditorSave.data.mouseScrollingQuant;
+    mouseQuant = chartEditorSave.data.mouseScrollingQuant;
 
     mouseScrollingQuant.onClick = function() {
-      FlxG.save.data.mouseScrollingQuant = mouseScrollingQuant.checked;
-      mouseQuant = FlxG.save.data.mouseScrollingQuant;
+      chartEditorSave.data.mouseScrollingQuant = mouseScrollingQuant.checked;
+      mouseQuant = chartEditorSave.data.mouseScrollingQuant;
     };
 
     lilBuddiesBox = new PsychUICheckBox(mouseScrollingQuant.x + 150, mouseScrollingQuant.y, "Lil' Buddies", 100);
-    if (FlxG.save.data.lilBuddies == null) FlxG.save.data.lilBuddies = false;
-    lilBuddiesBox.checked = FlxG.save.data.lilBuddies;
+    if (chartEditorSave.data.lilBuddies == null) chartEditorSave.data.lilBuddies = false;
+    lilBuddiesBox.checked = chartEditorSave.data.lilBuddies;
     lilBuddiesBox.onClick = function() {
-      FlxG.save.data.lilBuddies = lilBuddiesBox.checked;
+      chartEditorSave.data.lilBuddies = lilBuddiesBox.checked;
       lilBf.visible = lilBf.active = lilOpp.visible = lilOpp.active = lilBuddiesBox.checked;
       lilStage.visible = lilBuddiesBox.checked;
     };
 
     saveUndoCheck = new PsychUICheckBox(mouseScrollingQuant.x + 150, mouseScrollingQuant.y + 25, "Save Undos", 100);
-    if (FlxG.save.data.allowUndo == null) FlxG.save.data.allowUndo = true;
-    saveUndoCheck.checked = FlxG.save.data.allowUndo;
+    if (chartEditorSave.data.allowUndo == null) chartEditorSave.data.allowUndo = true;
+    saveUndoCheck.checked = chartEditorSave.data.allowUndo;
     saveUndoCheck.onClick = function() {
-      FlxG.save.data.allowUndo = saveUndoCheck.checked;
+      chartEditorSave.data.allowUndo = saveUndoCheck.checked;
     };
 
     check_vortex = new PsychUICheckBox(10, 150, "Vortex Editor (BETA)", 100);
-    if (FlxG.save.data.chart_vortex == null) FlxG.save.data.chart_vortex = false;
-    check_vortex.checked = FlxG.save.data.chart_vortex;
+    if (chartEditorSave.data.vortex == null) chartEditorSave.data.vortex = false;
+    check_vortex.checked = chartEditorSave.data.vortex;
 
     check_vortex.onClick = function() {
-      FlxG.save.data.chart_vortex = check_vortex.checked;
-      vortex = FlxG.save.data.chart_vortex;
+      chartEditorSave.data.vortex = check_vortex.checked;
+      vortex = chartEditorSave.data.vortex;
       reloadGridLayer();
     };
 
     check_showGrid = new PsychUICheckBox(10, 205, "Show Grid", 100);
-    if (FlxG.save.data.showGrid == null) FlxG.save.data.showGrid = false;
-    check_showGrid.checked = FlxG.save.data.showGrid;
+    if (chartEditorSave.data.showGrid == null) chartEditorSave.data.showGrid = false;
+    check_showGrid.checked = chartEditorSave.data.showGrid;
 
     check_showGrid.onClick = function() {
-      FlxG.save.data.showGrid = check_showGrid.checked;
-      showTheGrid = FlxG.save.data.showGrid;
+      chartEditorSave.data.showGrid = check_showGrid.checked;
+      showTheGrid = chartEditorSave.data.showGrid;
       reloadGridLayer();
     };
 
     check_warnings = new PsychUICheckBox(10, 120, "Ignore Progress Warnings", 100);
-    if (FlxG.save.data.ignoreWarnings == null) FlxG.save.data.ignoreWarnings = false;
-    check_warnings.checked = FlxG.save.data.ignoreWarnings;
+    if (chartEditorSave.data.ignoreWarnings == null) chartEditorSave.data.ignoreWarnings = false;
+    check_warnings.checked = chartEditorSave.data.ignoreWarnings;
 
     check_warnings.onClick = function() {
-      FlxG.save.data.ignoreWarnings = check_warnings.checked;
-      ignoreWarnings = FlxG.save.data.ignoreWarnings;
+      chartEditorSave.data.ignoreWarnings = check_warnings.checked;
+      ignoreWarnings = chartEditorSave.data.ignoreWarnings;
     };
 
     check_mute_vocals = new PsychUICheckBox(check_mute_inst.x, check_mute_inst.y + 30, "Mute Main Vocals (in editor)", 100);
@@ -2371,31 +2379,31 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     };
 
     playSoundBf = new PsychUICheckBox(check_mute_inst.x, check_mute_vocals.y + 30, 'Play Sound (Boyfriend notes)', 100, function() {
-      FlxG.save.data.chart_playSoundBf = playSoundBf.checked;
+      chartEditorSave.data.playSoundBf = playSoundBf.checked;
     });
-    if (FlxG.save.data.chart_playSoundBf == null) FlxG.save.data.chart_playSoundBf = false;
-    playSoundBf.checked = FlxG.save.data.chart_playSoundBf;
+    if (chartEditorSave.data.playSoundBf == null) chartEditorSave.data.playSoundBf = false;
+    playSoundBf.checked = chartEditorSave.data.playSoundBf;
 
     playSoundDad = new PsychUICheckBox(check_mute_inst.x + 120, playSoundBf.y, 'Play Sound (Opponent notes)', 100, function() {
-      FlxG.save.data.chart_playSoundDad = playSoundDad.checked;
+      chartEditorSave.data.playSoundDad = playSoundDad.checked;
     });
-    if (FlxG.save.data.chart_playSoundDad == null) FlxG.save.data.chart_playSoundDad = false;
-    playSoundDad.checked = FlxG.save.data.chart_playSoundDad;
+    if (chartEditorSave.data.playSoundDad == null) chartEditorSave.data.playSoundDad = false;
+    playSoundDad.checked = chartEditorSave.data.playSoundDad;
 
     metronome = new PsychUICheckBox(10, 15, "Metronome Enabled", 100, function() {
-      FlxG.save.data.chart_metronome = metronome.checked;
+      chartEditorSave.data.metronome = metronome.checked;
     });
-    if (FlxG.save.data.chart_metronome == null) FlxG.save.data.chart_metronome = false;
-    metronome.checked = FlxG.save.data.chart_metronome;
+    if (chartEditorSave.data.metronome == null) chartEditorSave.data.metronome = false;
+    metronome.checked = chartEditorSave.data.metronome;
 
     metronomeOffsetStepper = new PsychUINumericStepper(15, 55, 25, 0, 0, 1000, 1);
     blockPressWhileTypingOnStepper.push(metronomeOffsetStepper);
 
     disableAutoScrolling = new PsychUICheckBox(metronome.x + 120, metronome.y, "Disable Autoscroll (Not Recommended)", 120, function() {
-      FlxG.save.data.chart_noAutoScroll = disableAutoScrolling.checked;
+      chartEditorSave.data.noAutoScroll = disableAutoScrolling.checked;
     });
-    if (FlxG.save.data.chart_noAutoScroll == null) FlxG.save.data.chart_noAutoScroll = false;
-    disableAutoScrolling.checked = FlxG.save.data.chart_noAutoScroll;
+    if (chartEditorSave.data.noAutoScroll == null) chartEditorSave.data.noAutoScroll = false;
+    disableAutoScrolling.checked = chartEditorSave.data.noAutoScroll;
 
     instVolume = new PsychUINumericStepper(metronomeOffsetStepper.x, 250, 0.1, 1, 0, 1, 1);
     instVolume.value = FlxG.sound.music.volume;
@@ -2412,9 +2420,9 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     voicesOppVolume.name = 'voices_opp_volume';
     blockPressWhileTypingOnStepper.push(voicesOppVolume);
 
-    if (FlxG.save.data.chart_hitsoundVolume == null) FlxG.save.data.chart_hitsoundVolume = 1;
+    if (chartEditorSave.data.hitsoundVolume == null) chartEditorSave.data.hitsoundVolume = 1;
 
-    hitsoundVol = FlxG.save.data.chart_hitsoundVolume;
+    hitsoundVol = chartEditorSave.data.hitsoundVolume;
 
     hitsoundVolume = new PsychUINumericStepper(voicesVolume.x + 100, voicesVolume.y + 30, 0.1, hitsoundVol, 0, 1, 1);
     hitsoundVolume.name = 'hitsound_volume';
@@ -2436,18 +2444,18 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     #end
 
     soundEffectsCheck = new PsychUICheckBox(metronomeOffsetStepper.x + 90, metronomeOffsetStepper.y, "Sound Effects", 100);
-    if (FlxG.save.data.soundEffects == null) FlxG.save.data.soundEffects = true;
-    soundEffectsCheck.checked = FlxG.save.data.soundEffects;
+    if (chartEditorSave.data.soundEffects == null) chartEditorSave.data.soundEffects = true;
+    soundEffectsCheck.checked = chartEditorSave.data.soundEffects;
     soundEffectsCheck.onClick = function() {
-      FlxG.save.data.soundEffects = soundEffectsCheck.checked;
+      chartEditorSave.data.soundEffects = soundEffectsCheck.checked;
     };
 
     idleMusicCheck = new PsychUICheckBox(metronomeOffsetStepper.x + 90, metronomeOffsetStepper.y - 20, "Idle Music", 100);
-    if (FlxG.save.data.idleMusicAllowed == null) FlxG.save.data.idleMusicAllowed = true;
-    idleMusicCheck.checked = FlxG.save.data.idleMusicAllowed;
+    if (chartEditorSave.data.idleMusicAllowed == null) chartEditorSave.data.idleMusicAllowed = true;
+    idleMusicCheck.checked = chartEditorSave.data.idleMusicAllowed;
     idleMusicCheck.onClick = function() {
-      FlxG.save.data.idleMusicAllowed = idleMusicCheck.checked;
-      idleMusicAllow = FlxG.save.data.idleMusicAllowed;
+      chartEditorSave.data.idleMusicAllowed = idleMusicCheck.checked;
+      idleMusicAllow = chartEditorSave.data.idleMusicAllowed;
       if (!FlxG.sound.music.playing)
       {
         if (idleMusicAllow)
@@ -3423,7 +3431,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
       {
         if (opponentVocals != null) opponentVocals.volume = check_mute_vocals_opponent.checked ? 0 : voicesOppVolume.value;
       }
-      else if (sender == hitsoundVolume) FlxG.save.data.chart_hitsoundVolume = hitsoundVol = hitsoundVolume.value;
+      else if (sender == hitsoundVolume) chartEditorSave.data.hitsoundVolume = hitsoundVol = hitsoundVolume.value;
       else if (sender == stepperBPM)
       {
         if (stepperBPM.value > 0) applyBPMEdit(() -> _song.bpm = stepperBPM.value);
@@ -3666,7 +3674,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     gridBG = makeGridBackground(0, Std.int(GRID_SIZE * curBeats * 4 * zoomList[curZoom]), gridColors);
 
     #if desktop
-    if (FlxG.save.data.chart_waveformInst || FlxG.save.data.chart_waveformVoices || FlxG.save.data.chart_waveformOppVoices)
+    if (chartEditorSave.data.waveformInst || chartEditorSave.data.waveformVoices || chartEditorSave.data.waveformOppVoices)
     {
       updateWaveform();
     }
@@ -3750,7 +3758,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     }
     waveformPrinted = false;
 
-    if (!FlxG.save.data.chart_waveformInst && !FlxG.save.data.chart_waveformVoices && !FlxG.save.data.chart_waveformOppVoices)
+    if (!chartEditorSave.data.waveformInst && !chartEditorSave.data.waveformVoices && !chartEditorSave.data.waveformOppVoices)
     {
       // trace('Epic fail on the waveform lol');
       return;
@@ -3766,8 +3774,8 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     var et:Float = st + (Conductor.stepCrochet * steps);
 
     var sound:FlxSound = FlxG.sound.music;
-    if (FlxG.save.data.chart_waveformVoices) sound = vocals;
-    else if (FlxG.save.data.chart_waveformOppVoices) sound = opponentVocals;
+    if (chartEditorSave.data.waveformVoices) sound = vocals;
+    else if (chartEditorSave.data.waveformOppVoices) sound = opponentVocals;
     if (sound._sound != null && sound._sound.__buffer != null)
     {
       if (waveformCacheBytes == null || waveformCacheSound != sound || waveformCacheBuffer != sound._sound.__buffer)
@@ -4701,7 +4709,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
 
   public function saveUndo(_song:SwagSong)
   {
-    if (CoolUtil.getNoteAmount(_song) <= 50000 && FlxG.save.data.allowUndo)
+    if (CoolUtil.getNoteAmount(_song) <= 50000 && chartEditorSave.data.allowUndo)
     {
       var shit = Json.stringify(
         { // doin this so it doesnt act as a reference
