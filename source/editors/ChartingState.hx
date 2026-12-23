@@ -594,6 +594,14 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
     else
       idleMusic.pauseMusic();
 
+    final tipText:FlxText = new FlxText(FlxG.width - 210, FlxG.height - 30, 200, 'Press F1 for Help', 20);
+    tipText.setFormat(null, 16, FlxColor.WHITE, RIGHT);
+    tipText.borderColor = FlxColor.BLACK;
+    tipText.scrollFactor.set();
+    tipText.borderSize = 1;
+    tipText.active = false;
+    add(tipText);
+
     tipBg = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
     tipBg.scale.set(FlxG.width, FlxG.height);
     tipBg.updateHitbox();
@@ -1563,7 +1571,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
 
           if (sectionStartTime(1) > FlxG.sound.music.length)
           {
-            trace('Last possible section reached!');
+            // trace('Last possible section reached!');
             break;
           }
           if (_song.notes[curSec + 1] == null)
@@ -1572,12 +1580,13 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
           }
           changeSection(curSec + 1, true, false);
 
-          // Feel free to comment this out.
+		  /*
           trace('Loops Remaining: '
             + (value2 - i)
             + ', current note count: '
             + FlxStringUtil.formatMoney(CoolUtil.getNoteAmount(_song), false)
             + ' Notes');
+		  */
         }
         changeSection(curSec); // refresh the grid
       });
@@ -2451,7 +2460,7 @@ class ChartingState extends MusicBeatState implements PsychUIEvent
           idleMusic.pauseMusic();
       }
     };
-    var metronomeO:FlxText = new FlxText(metronomeOffsetStepper.x, metronomeOffsetStepper.y - 15, 0, 'Offset (ms):');
+    final metronomeO:FlxText = new FlxText(metronomeOffsetStepper.x, metronomeOffsetStepper.y - 15, 0, 'Offset (ms):');
     metronomeO.setFormat(Paths.font("vcr.ttf"), 12, FlxColor.WHITE);
 
     tab_group_chart.add(metronomeO);
