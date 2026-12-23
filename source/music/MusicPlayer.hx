@@ -29,6 +29,7 @@ class MusicPlayer extends FlxGroup
 	var wasPlaying:Bool;
 
 	var holdPitchTime:Float = 0;
+	var holdPitchInterval:Float = 0;
 	var playbackRate(default, set):Float = 1;
 
 	public function new(instance:FreeplayState)
@@ -40,19 +41,19 @@ class MusicPlayer extends FlxGroup
 
 		var xPos:Float = FlxG.width * 0.7;
 
-		songBG = new FlxSprite(xPos - 6, 0).makeGraphic(1, 100, 0xFF000000);
+		songBG = new FlxSprite(xPos - 6, 0).makeSolid(1, 100, 0xFF000000);
 		songBG.alpha = 0.6;
 		add(songBG);
 
-		playbackBG = new FlxSprite(xPos - 6, 0).makeGraphic(1, 100, 0xFF000000);
+		playbackBG = new FlxSprite(xPos - 6, 0).makeSolid(1, 120, 0xFF000000);
 		playbackBG.alpha = 0.6;
 		add(playbackBG);
 
-		songTxt = new FlxText(FlxG.width * 0.7, 5, 0, "", 32);
+		songTxt = new FlxText(0, 5, FlxG.width - 6, "", 32);
 		songTxt.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, RIGHT);
 		add(songTxt);
 
-		timeTxt = new FlxText(xPos, songTxt.y + 60, 0, "", 32);
+		timeTxt = new FlxText(0, songTxt.y + 60, FlxG.width - 6, "", 32);
 		timeTxt.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, RIGHT);
 		add(timeTxt);
 
@@ -72,8 +73,8 @@ class MusicPlayer extends FlxGroup
 		progressBar.createFilledBar(FlxColor.WHITE, FlxColor.BLACK);
 		add(progressBar);
 
-		playbackTxt = new FlxText(FlxG.width * 0.6, 20, 0, "", 32);
-		playbackTxt.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE);
+		playbackTxt = new FlxText(0, 20, FlxG.width - 6, "", 32);
+		playbackTxt.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, RIGHT);
 		add(playbackTxt);
 
 		switchPlayMusic();
@@ -81,12 +82,10 @@ class MusicPlayer extends FlxGroup
 
 	override function update(elapsed:Float)
 	{
-		super.update(elapsed);
-
 		if (!playingMusic)
-		{
 			return;
-		}
+
+		super.update(elapsed);
 
 		if (playing && !wasPlaying)
 			songTxt.text = 'PLAYING: ' + instance.songs[FreeplayState.curSelected].songName;
@@ -155,26 +154,35 @@ class MusicPlayer extends FlxGroup
 				wasPlaying = false;
 			}
 		}
-		if (controls.UI_UP_P)
+		if (controls.UI_UP_P || controls.UI_DOWN_P)
 		{
 			holdPitchTime = 0;
-			playbackRate += 0.05;
+			holdPitchInterval = 0;
+
+			playbackRate += 0.05 * (controls.UI_UP_P ? 1 : -1);
 			setPlaybackRate();
 		}
-		else if (controls.UI_DOWN_P)
-		{
-			holdPitchTime = 0;
-			playbackRate -= 0.05;
-			setPlaybackRate();
-		}
-		if (controls.UI_DOWN || controls.UI_UP)
+		else if (controls.UI_UP || controls.UI_DOWN)
 		{
 			holdPitchTime += elapsed;
+
 			if (holdPitchTime > 0.6)
 			{
-				playbackRate += 0.05 * (controls.UI_UP ? 1 : -1);
-				setPlaybackRate();
+				holdPitchInterval += elapsed;
+
+				while (holdPitchInterval >= 0.05)
+				{
+					holdPitchInterval -= 0.05;
+
+					playbackRate += 0.05 * (controls.UI_UP ? 1 : -1);
+					setPlaybackRate();
+				}
 			}
+		}
+		else
+		{
+			holdPitchTime = 0;
+			holdPitchInterval = 0;
 		}
 
 		if (controls.RESET)
@@ -261,7 +269,7 @@ class MusicPlayer extends FlxGroup
 
 			progressBar.setRange(0, FlxG.sound.music.length);
 			progressBar.setParent(FlxG.sound.music, "time");
-			progressBar.numDivisions = 1600;
+			progressBar.numDivisions = FlxG.width;
 
 			updateTimeTxt();
 		}
@@ -296,39 +304,50 @@ class MusicPlayer extends FlxGroup
 	function positionSong()
 	{
 		var length:Int = instance.songs[FreeplayState.curSelected].songName.length;
-		var shortName:Bool = length < 5; // Fix for song names like Ugh, Guns
-		songTxt.x = FlxG.width - songTxt.width - 6;
-		if (shortName)
-			songTxt.x -= 10 * length - length;
-		songBG.scale.x = FlxG.width - songTxt.x + 12;
+		var shortName:Bool = length < 5;
+
+		var fieldWidth:Float = FlxG.width - 6;
+
+		var songWidth:Float = songTxt.textField.textWidth;
+		var timeWidth:Float = timeTxt.textField.textWidth;
+		var playbackWidth:Float = playbackTxt.textField.textWidth;
+
+		var shortShift:Float = shortName ? 9 * length : 0;
+		songTxt.x = -shortShift;
+
+		var songLeft:Float = songTxt.x + fieldWidth - songWidth;
+
+		songBG.scale.x = FlxG.width - songLeft + 12;
 		if (shortName)
 			songBG.scale.x += 6 * length;
-		songBG.x = FlxG.width - (songBG.scale.x / 2);
-		timeTxt.x = Std.int(songBG.x + (songBG.width / 2));
-		timeTxt.x -= timeTxt.width / 2;
-		if (shortName)
-			timeTxt.x -= length - 5;
 
-		playbackBG.scale.x = playbackTxt.width + 30;
+		songBG.x = FlxG.width - (songBG.scale.x / 2);
+
+		var timeCenter:Float = songBG.x + songBG.width / 2;
+		timeTxt.x = timeCenter - fieldWidth + (timeWidth / 2);
+
+		if (shortName) timeTxt.x -= length - 5;
+
+		playbackBG.scale.x = playbackWidth + 30;
 		playbackBG.x = songBG.x - (songBG.scale.x / 2);
 		playbackBG.x -= playbackBG.scale.x;
 
-		playbackTxt.x = playbackBG.x - playbackTxt.width / 2;
+		playbackTxt.x = playbackBG.x - fieldWidth + (playbackWidth / 2);
 		playbackTxt.y = playbackTxt.height;
 
-		progressBar.setGraphicSize(Std.int(songTxt.width), 5);
+		progressBar.setGraphicSize(Std.int(songWidth - 15), 5);
+		progressBar.updateHitbox();
+
 		progressBar.y = songTxt.y + songTxt.height + 10;
-		progressBar.x = songTxt.x + songTxt.width / 2 - 15;
-		if (shortName)
-		{
-			progressBar.scale.x += length / 2;
-			progressBar.x -= length - 10;
-		}
+		progressBar.x = songLeft;
+
+		// Playback symbols follow the visible playback text.
+		var playbackCenter:Float = playbackTxt.x + fieldWidth - playbackWidth / 2;
 
 		for (i in 0...2)
 		{
 			var text = playbackSymbols[i];
-			text.x = playbackTxt.x + playbackTxt.width / 2 - 10;
+			text.x = playbackCenter - 10;
 			text.y = playbackTxt.y;
 
 			if (i == 0)

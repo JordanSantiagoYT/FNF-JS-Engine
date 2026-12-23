@@ -307,7 +307,7 @@ class PlayState extends MusicBeatState
 
 	var EngineWatermark:FlxText;
 
-	public static var screenshader:Shaders.PulseEffectAlt;
+	public var screenshader:Shaders.PulseEffectAlt;
 
 	var disableTheTripper:Bool = false;
 	var disableTheTripperAt:Int;
@@ -421,6 +421,7 @@ class PlayState extends MusicBeatState
 	public var startCallback:Void->Void = null;
 	public var endCallback:Void->Void = null;
 
+	private static var _lastLoadedModDirectory:String = '';
 	override public function create()
 	{
 		FlxG.mouse.visible = false;
@@ -464,7 +465,6 @@ class PlayState extends MusicBeatState
 		if (noteLimit == 0) noteLimit = 2147483647;
 
 		inline Paths.clearStoredMemory();
-		inline Paths.clearUnusedMemory();
 
 		// for lua
 		instance = this;
@@ -1257,6 +1257,8 @@ class PlayState extends MusicBeatState
 		stagesFunc(function(stage:BaseStage) stage.createPost());
 
 		super.create();
+
+		Paths.clearUnusedMemory();
 		if (!ClientPrefs.enableGC || ffmpegMode && ClientPrefs.noRenderGC)
 		{
 			MemoryUtil.enable();
@@ -2087,6 +2089,10 @@ class PlayState extends MusicBeatState
 		if (!ffmpegMode && !trollingMode)
 			FlxG.sound.music.onComplete = finishSong.bind();
 
+		FlxG.sound.list.remove(inst, true);
+		inst.destroy();
+		inst = null;
+
 		FlxG.sound.music.pitch = playbackRate;
 		vocals.pitch = opponentVocals.pitch = playbackRate;
 
@@ -2322,7 +2328,7 @@ class PlayState extends MusicBeatState
 
 					if (randomMode) daNoteData = FlxG.random.int(0, 3);
 
-					if (flip) daNoteData = Std.int(Math.abs(songNotes[1] & 3)) - 3;
+					if (flip) daNoteData = 3 - (songNotes[1] & 3);
 
 					if (stairs && !waves) {
 						daNoteData = stair % 4;
@@ -2402,9 +2408,11 @@ class PlayState extends MusicBeatState
                         loadedSkins.push(swagNote.noteskin);
                     }
 
-					if(!Std.isOfType(songNotes[3], String)) swagNote.noteType = ChartingState.noteTypeList[songNotes[3]]; //Backward compatibility + compatibility with Week 7 charts
-
-					if(Std.isOfType(songNotes[3], Bool)) swagNote.animSuffix = (songNotes[3] || section.altAnim ? '-alt' : ''); //Compatibility with charts made by SNIFF
+					if (songNotes[3] != null)
+					{
+						if(Std.isOfType(songNotes[3], Bool)) swagNote.animSuffix = (songNotes[3] || section.altAnim ? '-alt' : ''); //Compatibility with charts made by SNIFF
+						if(!Std.isOfType(songNotes[3], String)) swagNote.noteType = ChartingState.noteTypeList[songNotes[3]]; //Backward compatibility + compatibility with Week 7 charts
+					}
 
 					if (!noteTypes.contains(swagNote.noteType))
 						noteTypes.push(swagNote.noteType);
@@ -2828,7 +2836,7 @@ class PlayState extends MusicBeatState
 		grpBFCrossFade.update(elapsed);
 
 		if (ffmpegMode) elapsed = 1 / ClientPrefs.targetFPS;
-		if (screenshader.enabled)
+		if (screenshader?.enabled)
 		{
 			if(disableTheTripperAt <= curStep || (isDead || disableTheTripper))
 			{
@@ -5329,8 +5337,8 @@ class PlayState extends MusicBeatState
 		FlxG.sound.music.pitch = 1;
 		cpp.vm.Gc.enable(true);
 		KillNotes();
-		unspawnNotes = [];
-		eventNotes = [];
+		unspawnNotes = null;
+		eventNotes = null;
 		MusicBeatState.windowNamePrefix = Assets.getText(Paths.txt("windowTitleBase", "preload"));
 		if(ffmpegMode) {
 			if (FlxG.fixedTimestep) {
@@ -5362,8 +5370,8 @@ class PlayState extends MusicBeatState
 		gfMap.clear();
 		npsMap.clear();
 		opNpsMap.clear();
-		killNotes = [];
-		shaderUpdates = [];
+		killNotes = null;
+		shaderUpdates = null;
 
 		Paths.noteSkinFramesMap.clear();
 		Paths.noteSkinAnimsMap.clear();

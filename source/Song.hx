@@ -89,7 +89,7 @@ class Song
 		
 		//processes the chart if it's made in psych 1.0
 		if (psychV1Chart) {
-			var curBPM:Float = Conductor.bpm;
+			var curBPM:Float = songJson.bpm;
 			var susDiff = 7500 / curBPM;
 			var sectionsData:Array<SwagSection> = songJson.notes;
 			if(sectionsData == null) return;
@@ -119,9 +119,8 @@ class Song
 						note[2] = Math.max(note[2], 0);
 					}
 
+					if(Std.isOfType(note[3], Bool)) note[3] = (note[3] || section.altAnim ? 'Alt Animation' : '');
 					if(!Std.isOfType(note[3], String)) note[3] = editors.ChartingState.noteTypeList[note[3]]; //Backward compatibility + compatibility with Week 7 charts
-
-					if(Std.isOfType(note[3], Bool)) note[3] = (note[3] || section.altAnim ? 'Alt Animation' : ''); //Compatibility with charts made by SNIFF
 				}
 			}
 		}
@@ -152,7 +151,7 @@ class Song
 		#if MODS_ALLOWED
 		var moddyFile:String = Paths.modsJson('$formattedFolder/$formattedSong');
 		if(FileSystem.exists(moddyFile)) {
-			rawJson = File.getContent(moddyFile).trim();
+			rawJson = File.getContent(moddyFile);
 		}
 		#end
 
