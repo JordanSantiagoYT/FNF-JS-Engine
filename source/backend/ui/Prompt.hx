@@ -1,114 +1,155 @@
 package backend.ui;
 
-import flixel.addons.ui.FlxUIButton;
-import flixel.addons.ui.FlxUIPopup;
-import flixel.ui.FlxButton;
-import openfl.display.BitmapData;
-import openfl.geom.Rectangle;
+import flixel.util.FlxDestroyUtil;
 
-class Prompt extends MusicBeatSubstate
+// A Simple Prompt with "OK" and "Cancel" that covers most case usages
+class Prompt extends BasePrompt
 {
-	var selected = 0;
-	public var okc:Void->Void;
-	public var cancelc:Void->Void;
-	var buttons:FlxSprite = new FlxSprite(473.3, 450);
-	var theText:String = '';
-	var goAnyway:Bool = false;
-	var UI_box:FlxUIPopup;
-	var panel:FlxSprite;
-	var panelbg:FlxSprite;
-	var buttonAccept:FlxButton;
-	var buttonNo:FlxButton;
-	var cornerSize:Int = 10;
-	public function new(promptText:String='', defaultSelected:Int = 0, okCallback:Void->Void, cancelCallback:Void->Void,acceptOnDefault:Bool=false,option1:String=null,option2:String=null)
+	var yesFunction:Void->Void;
+	var noFunction:Void->Void;
+	var _yesTxt:String = 'OK';
+	var _noTxt:String = 'Cancel';
+	var accepted:Bool = false;
+	public function new(title:String, yesFunction:Void->Void, ?noFunction:Void->Void, ?acceptByDefault:Bool, ?_yesTxt:String, ?_noTxt:String)
 	{
-		selected = defaultSelected;
-		okc = okCallback;
-		cancelc = cancelCallback;
-		theText = promptText;
-		goAnyway = acceptOnDefault;
+		if(_yesTxt != null) this._yesTxt = _yesTxt;
+		if(_noTxt != null) this._noTxt = _noTxt;
+		this.yesFunction = yesFunction;
+		this.noFunction = noFunction;
+		if (acceptByDefault) {
+			accepted = true;
+			yesFunction();
+		}
+		super(title, promptCreate);
+	}
 
-		var op1 = 'OK';
-		var op2 = 'CANCEL';
+	function promptCreate(_)
+	{
+		var btnY = 390;
+		var btn:PsychUIButton = new PsychUIButton(0, btnY, _yesTxt, function() {
+			accepted = true;
+			yesFunction();
+			close();
+		});
+		btn.normalStyle.bgColor = FlxColor.RED;
+		btn.normalStyle.textColor = FlxColor.WHITE;
+		btn.screenCenter(X);
+		btn.x -= 100;
+		btn.cameras = cameras;
+		btn.scrollFactor.set();
+		add(btn);
 
-		if (option1 != null) op1 = option1;
-		if (option2 != null) op2 = option2;
-		buttonAccept = new FlxButton(473.3, 450, op1, function(){if(okc != null)okc();
-		close();} );
-		buttonNo = new FlxButton(633.3,450,op2,function(){if(cancelc != null)cancelc();
-		close();});
+		var btn:PsychUIButton = new PsychUIButton(0, btnY, _noTxt, close);
+		btn.screenCenter(X);
+		btn.x += 100;
+		btn.cameras = cameras;
+		btn.scrollFactor.set();
+		add(btn);
+	}
+
+	override function create()
+	{
+		if (accepted) {
+			close();
+			return;
+		}
+		super.create();
+	}
+
+	override function close()
+	{
+		if(noFunction != null && !accepted) noFunction();
+		super.close();
+	}
+}
+
+class BasePrompt extends MusicBeatSubstate
+{
+	var _sizeX:Float = 0;
+	var _sizeY:Float = 0;
+	var _title:String;
+
+	public var onCreate:BasePrompt->Void;
+	public var onUpdate:BasePrompt->Float->Void;
+	public function new(?sizeX:Float = 420, ?sizeY:Float = 160, title:String, ?onCreate:BasePrompt->Void, ?onUpdate:BasePrompt->Float->Void)
+	{
+		this._sizeX = sizeX;
+		this._sizeY = sizeY;
+		this._title = title;
+		this.onCreate = onCreate;
+		this.onUpdate = onUpdate;
 		super();
 	}
 
-	override public function create():Void
+	public var bg:FlxSprite;
+	public var titleText:FlxText;
+	override function create()
 	{
-		cameras = [FlxG.cameras.list[FlxG.cameras.list.length-1]];
+		cameras = [FlxG.cameras.list[FlxG.cameras.list.length - 1]];
+		bg = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
+		bg.alpha = 0.8;
+		bg.scale.set(_sizeX, _sizeY);
+		bg.updateHitbox();
+		bg.screenCenter();
+		bg.cameras = cameras;
+		bg.scrollFactor.set();
+		add(bg);
+		
+		titleText = new FlxText(0, bg.y + 30, 400, _title, 16);
+		titleText.screenCenter(X);
+		titleText.alignment = CENTER;
+		titleText.cameras = cameras;
+		titleText.scrollFactor.set();
+		add(titleText);
+		
+		if(onCreate != null)
+			onCreate(this);
 		super.create();
-		if (goAnyway){
 
+		playIntro();
+	}
 
-				if(okc != null)okc();
-			close();
+	var _introTween:FlxTween;
 
-		}else{
-		panel = new FlxSprite(0, 0);
-		panelbg = new FlxSprite(0, 0);
-		makeSelectorGraphic(panel,300,150,0xff999999);
-		makeSelectorGraphic(panelbg,304,154,0xff000000);
-		panel.scrollFactor.set();
-		panel.screenCenter();
-		panelbg.scrollFactor.set();
-		panelbg.screenCenter();
+	function playIntro(duration:Float = 0.5, offset:Float = 40)
+	{
+		var sprites:Array<FlxSprite> = [for (member in members) if (member is FlxSprite) cast member];
+		var baseYs:Array<Float> = [for (sprite in sprites) sprite.y];
+		var alphas:Array<Float> = [for (sprite in sprites) sprite.alpha];
 
-		add(panelbg);
-		add(panel);
-		add(buttonAccept);
-		add(buttonNo);
-		//add(buttons);
-		var textshit:FlxText = new FlxText(buttonNo.width*2, panel.y, 300, theText, 16);
-		textshit.alignment = 'center';
-		add(textshit);
-		textshit.screenCenter();
-		buttonAccept.screenCenter();
-		buttonNo.screenCenter();
-		buttonAccept.x -= buttonNo.width/1.5;
-		buttonAccept.y = panel.y + panel.height-30;
-		buttonNo.x += buttonNo.width/1.5;
-		buttonNo.y = panel.y + panel.height-30;
-		textshit.scrollFactor.set();
+		function apply(progress:Float)
+		{
+			for (i => sprite in sprites)
+			{
+				sprite.y = baseYs[i] + offset * (1 - progress);
+				sprite.alpha = alphas[i] * Math.max(progress, 0.001);
+			}
 		}
+
+		apply(0);
+		_introTween = FlxTween.num(0, 1, duration, {ease: FlxEase.expoOut}, apply);
 	}
 
-	function makeSelectorGraphic(panel:FlxSprite,w,h,color:FlxColor)
+	var _blockInput:Float = 0.1;
+	override function update(elapsed:Float)
 	{
-		panel.makeGraphic(w, h, color);
-		panel.pixels.fillRect(new Rectangle(0, 190, panel.width, 5), 0x0);
+		super.update(elapsed);
 
-		// Why did i do this? Because i'm a lmao stupid, of course
-		// also i wanted to understand better how fillRect works so i did this shit lol???
-		panel.pixels.fillRect(new Rectangle(0, 0, cornerSize, cornerSize), 0x0);														 //top left
-		drawCircleCornerOnSelector(panel,false, false,color);
-		panel.pixels.fillRect(new Rectangle(panel.width - cornerSize, 0, cornerSize, cornerSize), 0x0);							 //top right
-		drawCircleCornerOnSelector(panel,true, false,color);
-		panel.pixels.fillRect(new Rectangle(0, panel.height - cornerSize, cornerSize, cornerSize), 0x0);							 //bottom left
-		drawCircleCornerOnSelector(panel,false, true,color);
-		panel.pixels.fillRect(new Rectangle(panel.width - cornerSize, panel.height - cornerSize, cornerSize, cornerSize), 0x0); //bottom right
-		drawCircleCornerOnSelector(panel,true, true,color);
+		_blockInput = Math.max(0, _blockInput - elapsed);
+		if(_blockInput <= 0 && FlxG.keys.justPressed.ESCAPE)
+		{
+			close();
+			return;
+		}
+
+		if(onUpdate != null)
+			onUpdate(this, elapsed);
 	}
 
-	function drawCircleCornerOnSelector(panel:FlxSprite,flipX:Bool, flipY:Bool,color:FlxColor)
+	override function destroy()
 	{
-		var antiX:Float = (panel.width - cornerSize);
-		var antiY:Float = flipY ? (panel.height - 1) : 0;
-		if(flipY) antiY -= 2;
-		panel.pixels.fillRect(new Rectangle((flipX ? antiX : 1), Std.int(Math.abs(antiY - 8)), 10, 3), color);
-		if(flipY) antiY += 1;
-		panel.pixels.fillRect(new Rectangle((flipX ? antiX : 2), Std.int(Math.abs(antiY - 6)),  9, 2), color);
-		if(flipY) antiY += 1;
-		panel.pixels.fillRect(new Rectangle((flipX ? antiX : 3), Std.int(Math.abs(antiY - 5)),  8, 1), color);
-		panel.pixels.fillRect(new Rectangle((flipX ? antiX : 4), Std.int(Math.abs(antiY - 4)),  7, 1), color);
-		panel.pixels.fillRect(new Rectangle((flipX ? antiX : 5), Std.int(Math.abs(antiY - 3)),  6, 1), color);
-		panel.pixels.fillRect(new Rectangle((flipX ? antiX : 6), Std.int(Math.abs(antiY - 2)),  5, 1), color);
-		panel.pixels.fillRect(new Rectangle((flipX ? antiX : 8), Std.int(Math.abs(antiY - 1)),  3, 1), color);
+		if(_introTween != null) _introTween.cancel();
+		for (member in members) FlxDestroyUtil.destroy(member);
+		super.destroy();
 	}
 }
