@@ -2891,6 +2891,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         {
           if (soundEffectsCheck.checked) FlxG.sound.play(Paths.sound('selectNote'), 0.7);
         }
+        var toDelete:Array<Note> = [];
         curRenderedNotes.forEachAlive(function(note:Note) {
           if (FlxG.mouse.overlaps(note))
           {
@@ -2927,10 +2928,11 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
             {
               selectionNote.playAnim('pressed' + selectionNote.noteData, true);
               // trace('tryin to delete note...');
-              deleteNote(note);
+              toDelete.push(note);
             }
           }
         });
+        for (note in toDelete) deleteNote(note);
       }
       else
       {
@@ -3089,9 +3091,11 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
       if (FlxG.keys.pressed.C && FlxG.keys.pressed.CONTROL) if (FlxG.mouse.overlaps(curRenderedNotes)) if (FlxG.mouse.x > gridBG.x
         && FlxG.mouse.x < gridBG.x + gridBG.width
         && FlxG.mouse.y > gridBG.y
-        && FlxG.mouse.y < gridBG.y + gridBG.height) curRenderedNotes.forEach(function(note:Note) {
-          if (FlxG.mouse.overlaps(note)) deleteNote(note); // mass deletion of notes
-        });
+        && FlxG.mouse.y < gridBG.y + gridBG.height)
+        {
+          var toDelete:Array<Note> = [for (note in curRenderedNotes.members) if (note != null && note.alive && FlxG.mouse.overlaps(note)) note];
+          for (note in toDelete) deleteNote(note); // mass deletion of notes
+        }
 
       if (FlxG.keys.justPressed.TAB)
       {
@@ -3114,8 +3118,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
           if (!FlxG.sound.music.playing)
           {
             FlxG.sound.music.play();
-            if (vocals != null) vocals.play();
-            if (opponentVocals != null) opponentVocals.play();
+            if (vocals != null) vocals.play(false, FlxG.sound.music.time);
+            if (opponentVocals != null) opponentVocals.play(false, FlxG.sound.music.time);
           }
           if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.pauseMusic();
           resetBuddies();
