@@ -4,18 +4,8 @@ import Character.CharacterFile;
 import Conductor.BPMChangeEvent;
 import Section.SwagSection;
 import Song.SwagSong;
-import flixel.addons.ui.FlxInputText;
-import flixel.addons.ui.FlxUI9SliceSprite;
-import flixel.addons.ui.FlxUI;
-import flixel.addons.ui.FlxUICheckBox;
-import flixel.addons.ui.FlxUIInputText;
-import flixel.addons.ui.FlxUINumericStepper;
-import flixel.addons.ui.FlxUISlider;
-import flixel.addons.ui.FlxUITabMenu;
 import flixel.group.FlxGroup;
 import flixel.input.keyboard.FlxKey;
-import flixel.ui.FlxButton;
-import flixel.ui.FlxSpriteButton;
 import flixel.util.FlxSort;
 import haxe.format.JsonParser;
 import haxe.io.Bytes;
@@ -33,11 +23,46 @@ import openfl.utils.ByteArray;
 import shaders.RGBPalette.RGBShaderReference;
 import shaders.RGBPalette;
 
-typedef SelectedNoteData = {note:Note, group:FlxTypedGroup<Note>}
+typedef SelectedNoteData =
+{
+  note:Note,
+  group:FlxTypedGroup<Note>
+}
+
+// I kinda wanna do something with these eventually, but idk yet
+typedef UndoStruct =
+{
+  var action:UndoAction;
+  var data:Dynamic;
+}
+
+enum abstract UndoAction(String)
+{
+  var ADD_NOTE = 'Add Note';
+  var DELETE_NOTE = 'Delete Note';
+  var MOVE_NOTE = 'Move Note';
+  var SELECT_NOTE = 'Select Note';
+}
+
+enum abstract ChartingTheme(String)
+{
+  var LIGHT = 'light';
+  var DARK = 'dark';
+  var DEFAULT = 'default';
+  var VSLICE = 'vslice';
+  var CUSTOM = 'custom';
+}
+
+enum abstract WaveformTarget(String)
+{
+  var INST = 'inst';
+  var PLAYER = 'voc';
+  var OPPONENT = 'opp';
+}
 
 @:access(flixel.sound.FlxSound._sound)
 @:access(openfl.media.Sound.__buffer)
-class ChartingState extends MusicBeatState
+class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychUIEvent
 {
   public static var noteTypeList:Array<String> = // Used for backwards compatibility with 0.1 - 0.3.2 charts, though, you should add your hardcoded custom note types here too.
     [
@@ -47,17 +72,18 @@ class ChartingState extends MusicBeatState
       'Hurt Note',
       'GF Sing',
       'No Animation',
-	  'Cross Fade',
-	  'GF Cross Fade'
+      'Cross Fade',
+      'GF Cross Fade'
     ];
 
   private var noteTypeIntMap:Map<Int, String> = new Map<Int, String>();
   private var noteTypeMap:Map<String, Null<Int>> = new Map<String, Null<Int>>();
 
   public var ignoreWarnings = false;
-  public var showTheGrid = false;
+  public var showTheGrid = true;
   public var undos = [];
   public var redos = [];
+
   var lastUndoShit:String = null;
 
   var eventStuff:Array<Dynamic> = [
@@ -179,10 +205,12 @@ class ChartingState extends MusicBeatState
   ];
 
   var _file:FileReference;
+  var UI_box:PsychUIBox;
+  var chartEditorSave:FlxSave;
 
-  var UI_box:FlxUITabMenu;
-
-  public static var goToPlayState:Bool = false;
+  var theme:ChartingTheme = DEFAULT; 
+  var bg:FlxSprite;
+  var uiButtonColor:FlxColor = 0xFFAAAAAA; // default button color
 
   /**
    * Array of notes showing when each section STARTS in STEPS
@@ -198,7 +226,7 @@ class ChartingState extends MusicBeatState
   var specialEventsName:String = '';
 
   var bpmTxt:FlxText;
-  var songSlider:FlxUISlider;
+  var songSlider:PsychUISlider;
 
   var camPos:FlxObject;
   var strumLine:FlxSprite;
@@ -206,8 +234,6 @@ class ChartingState extends MusicBeatState
   var strumLineNotes:FlxTypedGroup<StrumNote>;
   var curSong:String = 'Test';
   var amountSteps:Int = 0;
-
-  var highlight:FlxSprite;
 
   public static inline var GRID_SIZE:Int = 40;
 
@@ -227,7 +253,6 @@ class ChartingState extends MusicBeatState
   var gridBG:FlxSprite;
   var nextGridBG:FlxSprite;
 
-  var daquantspot = 0;
   var curEventSelected:Int = 0;
   var curUndoIndex = 0;
   var curRedoIndex = 0;
@@ -251,8 +276,8 @@ class ChartingState extends MusicBeatState
   var lilBf:FlxSprite;
   var lilOpp:FlxSprite;
 
-  var value1InputText:FlxUIInputText;
-  var value2InputText:FlxUIInputText;
+  var value1InputText:PsychUIInputText;
+  var value2InputText:PsychUIInputText;
   var currentSongName:String;
   var autosaveIndicator:FlxSprite;
   var hitsound:FlxSound = null;
@@ -262,9 +287,9 @@ class ChartingState extends MusicBeatState
   var zoomList:Array<Float> = [0.0625, 0.125, 0.25, 0.5, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192];
   var curZoom:Int = 4;
 
-  private var blockPressWhileTypingOn:Array<FlxUIInputText> = [];
-  private var blockPressWhileTypingOnStepper:Array<FlxUINumericStepper> = [];
-  private var blockPressWhileScrolling:Array<FlxUIDropDownMenuCustom> = [];
+  private var blockPressWhileTypingOn:Array<PsychUIInputText> = [];
+  private var blockPressWhileTypingOnStepper:Array<PsychUINumericStepper> = [];
+  private var blockPressWhileScrolling:Array<PsychUIDropDownMenu> = [];
 
   var waveformSprite:FlxSprite;
   var gridLayer:FlxTypedGroup<FlxSprite>;
@@ -277,7 +302,8 @@ class ChartingState extends MusicBeatState
   public static var idleMusicAllow:Bool = false;
   public static var unsavedChanges:Bool = false;
 
-  var text:String = "";
+  var tipBg:FlxSprite;
+  var fullTipText:FlxText;
 
   public static var vortex:Bool = false;
 
@@ -334,6 +360,9 @@ class ChartingState extends MusicBeatState
     RGBPalettePool.clear();
     Paths.initDefaultSkin(_song.arrowSkin);
 
+    chartEditorSave = new FlxSave();
+		chartEditorSave.bind('chart_editor_data', CoolUtil.getSavePath());
+
     #if DISCORD_ALLOWED
     // Updating Discord Rich Presence
     DiscordClient.changePresence("Chart Editor - Charting " + StringTools.replace(_song.song, '-', ' '),
@@ -342,15 +371,21 @@ class ChartingState extends MusicBeatState
 
     FlxG.autoPause = true; // this might help with some issues
 
-    vortex = FlxG.save.data.chart_vortex;
-    showTheGrid = FlxG.save.data.showGrid;
-    idleMusicAllow = FlxG.save.data.idleMusicAllowed;
+    if(chartEditorSave.data.showGrid != null) showTheGrid = chartEditorSave.data.showGrid;
+		if(chartEditorSave.data.idleMusicAllowed != null) idleMusicAllow = chartEditorSave.data.idleMusicAllowed;
+		if(chartEditorSave.data.vortex != null) vortex = chartEditorSave.data.vortex;
 
-    ignoreWarnings = FlxG.save.data.ignoreWarnings;
-    var bg:FlxSprite = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
+    if(chartEditorSave.data.customBgColor == null) chartEditorSave.data.customBgColor = '303030';
+		if(chartEditorSave.data.customGridColors == null || chartEditorSave.data.customGridColors.length < 2)
+			chartEditorSave.data.customGridColors = ['DFDFDF', 'BFBFBF'];
+		if(chartEditorSave.data.customNextGridColors == null || chartEditorSave.data.customNextGridColors.length < 2)
+			chartEditorSave.data.customNextGridColors = ['5F5F5F', '4A4A4A'];
+
+    ignoreWarnings = chartEditorSave.data.ignoreWarnings;
+    bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
     bg.scrollFactor.set();
-    bg.color = 0xFF222222;
     add(bg);
+		changeTheme(chartEditorSave.data.theme != null ? chartEditorSave.data.theme : DEFAULT, false);
 
     lilStage = new FlxSprite(32, 432).loadGraphic(Paths.image("chartEditor/lilStage"));
     lilStage.scrollFactor.set();
@@ -382,9 +417,8 @@ class ChartingState extends MusicBeatState
     }
     lilOpp.scrollFactor.set();
     add(lilOpp);
-    lilBf.visible = FlxG.save.data.lilBuddies;
-    lilOpp.visible = FlxG.save.data.lilBuddies;
-    lilStage.visible = FlxG.save.data.lilBuddies;
+    lilBf.visible = lilBf.active = lilOpp.visible = lilOpp.active = chartEditorSave.data.lilBuddies;
+    lilStage.visible = chartEditorSave.data.lilBuddies;
 
     gridLayer = new FlxTypedGroup<FlxSprite>();
     add(gridLayer);
@@ -467,7 +501,7 @@ class ChartingState extends MusicBeatState
     strumLineNotes = new FlxTypedGroup<StrumNote>();
     for (i in 0...8)
     {
-      var note:StrumNote = new StrumNote(GRID_SIZE * (i + 1), strumLine.y, i % 4, 0, true);
+      final note:StrumNote = new StrumNote(GRID_SIZE * (i + 1), strumLine.y, i % 4, 0, true);
       note.setGraphicSize(GRID_SIZE, GRID_SIZE);
       note.updateHitbox();
       note.playAnim('static', true);
@@ -479,55 +513,12 @@ class ChartingState extends MusicBeatState
     camPos = new FlxObject(0, 0, 1, 1);
     camPos.setPosition(strumLine.x + CAM_OFFSET, strumLine.y);
 
-    var tabs = [
-      {name: "Song", label: 'Song'},
-      {name: "Section", label: 'Section'},
-      {name: "Note", label: 'Note'},
-      {name: "Events", label: 'Events'},
-      {name: "Charting", label: 'Charting'},
-      {name: "Data", label: 'Data'},
-      {name: "Note Spamming", label: 'Note Spamming'},
-    ];
-
-    UI_box = new FlxUITabMenu(null, tabs, true);
-
-    UI_box.resize(300, 400);
-    UI_box.x = 640 + GRID_SIZE / 2;
-    UI_box.y = 25;
+    UI_box = new PsychUIBox(640 + GRID_SIZE / 2, 25, 300, 400, ['Chart', 'Data', 'Events', 'Note', 'Section', 'Song', 'Spam']);
+    UI_box.canMove = UI_box.canMinimize = false;
     UI_box.scrollFactor.set();
+    add(UI_box);
 
-    text = "W/S or Mouse Wheel - Change Conductor's strum time
-		\nA/D - Go to the previous/next section
-		\nLeft/Right - Change Snap
-		\nUp/Down - Change Conductor's Strum Time with Snapping
-		\nLeft Bracket / Right Bracket - Change Song Playback Rate (SHIFT to go Faster)
-		\nALT + Left Bracket / Right Bracket - Reset Song Playback Rate
-		\nHold Shift to move 4x faster
-		\nHold CTRL to move 4x slower
-		\nHold Control and click on an arrow to select it
-		\nHold Alt and click on a note to change it to the selected note type
-		\nHold CTRL and use the Mouse Wheel to decrease/increase the note's sustain length
-		\nZ/X - Zoom in/out
-		\nCTRL + Z - Undo
-		\n
-		\n(Hold) CTRL + Left/Right - Shift the currently selected note
-		\nEsc - Test your chart inside Chart Editor
-		\nEnter - Play your chart
-		\nShift + Enter - Play your chart at the current section
-		\nQ/E - Decrease/Increase Note Sustain Length
-		\nSpace - Stop/Resume song";
-
-		var tipTextArray:Array<String> = text.split('\n');
-		for (i in 0...tipTextArray.length) {
-			var tipText:FlxText = new FlxText(UI_box.x, UI_box.y + UI_box.height + 8, 0, tipTextArray[i], 20);
-			tipText.y += i * 8;
-			tipText.setFormat(Paths.font("vcr.ttf"), 12, FlxColor.WHITE, LEFT);
-			tipText.scrollFactor.set();
-			add(tipText);
-		}
-		add(UI_box);
-
-	autoSaveLength = ClientPrefs.autosaveTime ?? 240;
+    autoSaveLength = ClientPrefs.autosaveTime ?? 240;
 
     autosaveIndicator = new FlxSprite(-30, FlxG.height - 90).loadGraphic(Paths.image('autosaveIndicator'));
     autosaveIndicator.setGraphicSize(200, 70);
@@ -567,7 +558,6 @@ class ChartingState extends MusicBeatState
     addSongDataUI();
     updateHeads();
     updateWaveform();
-    // UI_box.selected_tab = 4;
 
     add(curRenderedSustains);
     add(curRenderedNotes);
@@ -576,15 +566,9 @@ class ChartingState extends MusicBeatState
     add(nextRenderedSustains);
     add(nextRenderedNotes);
 
-    songSlider = new FlxUISlider(FlxG.sound.music, 'time', 1000, 15, 0, FlxG.sound.music.length, 250, 15, 5);
-    songSlider.valueLabel.visible = false;
-    songSlider.maxLabel.visible = false;
-    songSlider.minLabel.visible = false;
-    add(songSlider);
-    songSlider.scrollFactor.set();
-    songSlider.callback = function(_:Float)
-    {
-      var t:Float = FlxG.sound.music.time; // slider already wrote this
+    songSlider = new PsychUISlider(1000, 10, function(v:Float) {
+      var t:Float = v;
+      if (FlxG.sound.music != null) FlxG.sound.music.time = t;
       if (vocals != null) vocals.time = t;
       if (opponentVocals != null) opponentVocals.time = t;
       Conductor.songPosition = t;
@@ -592,7 +576,17 @@ class ChartingState extends MusicBeatState
       var sec:Int = getSectionAtTime(t);
       if (sec != curSec) changeSection(sec, false); // false = don't re-seek to the section start
       updateCurStep();
-    };
+    },
+      FlxG.sound.music != null ? FlxG.sound.music.time : 0, 0, FlxG.sound.music != null ? FlxG.sound.music.length : 0, 250);
+
+    songSlider.label = 'Song Position';
+
+    songSlider.minText.visible = false;
+    songSlider.maxText.visible = false;
+    songSlider.valueText.visible = false;
+
+    add(songSlider);
+    songSlider.scrollFactor.set();
 
     if (lastSong != currentSongName)
     {
@@ -608,64 +602,251 @@ class ChartingState extends MusicBeatState
     else
       idleMusic.pauseMusic();
 
+    final tipText:FlxText = new FlxText(FlxG.width - 210, FlxG.height - 30, 200, 'Press F1 for Help', 20);
+    tipText.setFormat(null, 16, FlxColor.WHITE, RIGHT);
+    tipText.borderColor = FlxColor.BLACK;
+    tipText.scrollFactor.set();
+    tipText.borderSize = 1;
+    tipText.active = false;
+    add(tipText);
+
+    tipBg = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
+    tipBg.scale.set(FlxG.width, FlxG.height);
+    tipBg.updateHitbox();
+    tipBg.scrollFactor.set();
+    tipBg.visible = tipBg.active = false;
+    tipBg.alpha = 0.6;
+    add(tipBg);
+
+    fullTipText = new FlxText(0, 0, FlxG.width - 200);
+    fullTipText.setFormat(Paths.font('vcr.ttf'), 24, FlxColor.WHITE, CENTER);
+    fullTipText.scrollFactor.set();
+    fullTipText.visible = fullTipText.active = false;
+    fullTipText.text = [
+      "W/S or Mouse Wheel - Change Conductor's strum time",
+      "A/D - Go to the previous/next section",
+      "Left/Right - Change Snap",
+      "Up/Down - Change Conductor's Strum Time with Snapping",
+      #if FLX_PITCH
+      "Left Bracket / Right Bracket - Change Song Playback Rate (SHIFT to go Faster)", "ALT + Left Bracket / Right Bracket - Reset Song Playback Rate",
+      #end
+      "Hold Shift to move 4x faster",
+      "Hold CTRL to move 4x slower",
+      "Hold CTRL and click on an arrow to select it",
+      "Hold Alt and click on a note to change it to the selected note type",
+      "Hold CTRL and use the Mouse Wheel to decrease/increase the note's sustain length",
+      "Z/X - Zoom in/out",
+      "CTRL + Z - Undo",
+      "",
+      "(Hold) CTRL + Left/Right - Shift the currently selected note",
+      "Esc - Test your chart inside Chart Editor",
+      "Enter - Play your chart",
+      "Shift + Enter - Play your chart at the current section",
+      "Q/E - Decrease/Increase Note Sustain Length",
+      "Space - Stop/Resume song",
+    ].join('\n');
+    fullTipText.screenCenter();
+    add(fullTipText);
+
     updateGrid();
+    applyUITheme(); // the widgets exist now
 
     super.create();
   }
 
-  var check_mute_inst:FlxUICheckBox = null;
-  var check_mute_vocals:FlxUICheckBox = null;
-  var check_mute_vocals_opponent:FlxUICheckBox = null;
-  var check_vortex:FlxUICheckBox = null;
-  var check_showGrid:FlxUICheckBox = null;
-  var check_warnings:FlxUICheckBox = null;
-  var playSoundBf:FlxUICheckBox = null;
-  var playSoundDad:FlxUICheckBox = null;
-  var UI_songTitle:FlxUIInputText;
-  var UI_songDiff:FlxUIInputText;
-  var UI_specAudio:FlxUIInputText;
-  var UI_specEvents:FlxUIInputText;
-  var noteSkinInputText:FlxUIInputText;
-  var noteSplashesInputText:FlxUIInputText;
-  var stageDropDown:FlxUIDropDownMenuCustom;
-  var sliderRate:FlxUISlider;
+  var gridColors:Array<FlxColor>;
+  var gridColorsOther:Array<FlxColor>;
+
+  function changeTheme(changeTo:ChartingTheme, ?doSave:Bool = true)
+  {
+    final oldTheme:ChartingTheme = theme;
+    theme = changeTo;
+    
+    chartEditorSave.data.theme = changeTo;
+    if (doSave) chartEditorSave.flush();
+
+    switch (theme)
+    {
+      case LIGHT:
+        bg.color = 0xFFA0A0A0;
+        gridColors = [0xFFDFDFDF, 0xFFBFBFBF];
+        gridColorsOther = [0xFF5F5F5F, 0xFF4A4A4A];
+      case DARK:
+        bg.color = 0xFF222222;
+        gridColors = [0xFF3F3F3F, 0xFF2F2F2F];
+        gridColorsOther = [0xFF1F1F1F, 0xFF111111];
+      case VSLICE:
+        bg.color = 0xFF673AB7;
+        gridColors = [0xFFD0D0D0, 0xFFAFAFAF];
+        gridColorsOther = [0xFF595959, 0xFF464646];
+      
+      case CUSTOM:
+        bg.color = CoolUtil.colorFromString(chartEditorSave.data.customBgColor);
+        gridColors = [
+          CoolUtil.colorFromString(chartEditorSave.data.customGridColors[0]),
+          CoolUtil.colorFromString(chartEditorSave.data.customGridColors[1])
+        ];
+        gridColorsOther = [
+          CoolUtil.colorFromString(chartEditorSave.data.customNextGridColors[0]),
+          CoolUtil.colorFromString(chartEditorSave.data.customNextGridColors[1])
+        ];
+
+      default:
+        bg.color = 0xFF303030;
+        gridColors = [0xFFDFDFDF, 0xFFBFBFBF];
+        gridColorsOther = [0xFF5F5F5F, 0xFF4A4A4A];
+    }
+
+    if (gridBG != null && (theme != oldTheme || theme == CUSTOM))
+    {
+      lastGridZoom = -1;
+      reloadGridLayer();
+    }
+    applyUITheme();
+  }
+
+  function applyUITheme():Void
+  {
+    if (UI_box == null) return;
+
+    var panel:FlxColor = FlxColor.BLACK;
+    var panelAlpha:Float = 0.6;
+    var panelText:FlxColor = FlxColor.WHITE;
+    var activeTab:FlxColor = FlxColor.WHITE;
+    var activeTabText:FlxColor = FlxColor.BLACK;
+    var buttonBg:FlxColor = 0xFFAAAAAA;
+    var buttonText:FlxColor = FlxColor.BLACK;
+    var hudText:FlxColor = FlxColor.WHITE;
+
+    switch (theme)
+    {
+      case LIGHT:
+        panel = 0xFFE6E6E6;
+        panelAlpha = 0.9;
+        panelText = FlxColor.BLACK;
+        activeTab = 0xFF404040;
+        activeTabText = FlxColor.WHITE;
+        buttonBg = 0xFFBFBFBF;
+        hudText = FlxColor.BLACK;
+      case DARK:
+        panel = 0xFF0D0D0D;
+        panelAlpha = 0.8;
+        activeTab = 0xFF4A4A4A;
+        activeTabText = FlxColor.WHITE;
+        buttonBg = 0xFF4F4F4F;
+        buttonText = FlxColor.WHITE;
+      case VSLICE:
+        panel = 0xFF2A1650;
+        panelAlpha = 0.85;
+        activeTab = 0xFFB39DDB;
+        buttonBg = 0xFFB39DDB;
+      default:
+    }
+
+    UI_box.bg.color = panel;
+    UI_box.bg.alpha = panelAlpha;
+    UI_box.selectedStyle = {bgColor: activeTab, textColor: activeTabText, bgAlpha: 1};
+    UI_box.hoverStyle = {bgColor: activeTab, textColor: activeTabText, bgAlpha: 0.6};
+    UI_box.unselectedStyle = {bgColor: panel, textColor: panelText, bgAlpha: panelAlpha};
+    UI_box.forceCheckNext = true;
+
+    for (tab in UI_box.tabs)
+    {
+      for (member in tab.menu.members)
+      {
+        if (Std.isOfType(member, PsychUIButton))
+        {
+          final button:PsychUIButton = cast member;
+          // Leave the red/green/etc. accent buttons alone
+          if (button.normalStyle.bgColor == uiButtonColor)
+          {
+            button.normalStyle.bgColor = buttonBg;
+            button.normalStyle.textColor = buttonText;
+            button.forceCheckNext = true;
+          }
+        }
+        else if (Std.isOfType(member, PsychUICheckBox))
+        {
+          final check:PsychUICheckBox = cast member;
+          check.text.color = panelText;
+        }
+        else if (Std.isOfType(member, PsychUISlider)) themeSlider(cast member, panelText);
+        else if (Std.isOfType(member, FlxText))
+        {
+          final label:FlxText = cast member;
+          label.color = panelText;
+        }
+      }
+    }
+    uiButtonColor = buttonBg;
+
+    // These sit directly on the background, not inside the box
+    if (songSlider != null) themeSlider(songSlider, hudText);
+    if (bpmTxt != null) bpmTxt.color = hudText;
+    if (zoomTxt != null) zoomTxt.color = hudText;
+  }
+
+  function themeSlider(slider:PsychUISlider, color:FlxColor):Void
+  {
+    slider.bar.color = color;
+    for (text in [slider.labelText, slider.minText, slider.maxText, slider.valueText])
+      text.color = color;
+  }
+
+  var check_mute_inst:PsychUICheckBox = null;
+  var check_mute_vocals:PsychUICheckBox = null;
+  var check_mute_vocals_opponent:PsychUICheckBox = null;
+  var check_vortex:PsychUICheckBox = null;
+  var check_showGrid:PsychUICheckBox = null;
+  var check_warnings:PsychUICheckBox = null;
+  var playSoundBf:PsychUICheckBox = null;
+  var playSoundDad:PsychUICheckBox = null;
+  var UI_songTitle:PsychUIInputText;
+  var UI_songDiff:PsychUIInputText;
+  var UI_specAudio:PsychUIInputText;
+  var UI_specEvents:PsychUIInputText;
+  var noteSkinInputText:PsychUIInputText;
+  var noteSplashesInputText:PsychUIInputText;
+  var stageDropDown:PsychUIDropDownMenu;
+  #if FLX_PITCH
+  var sliderRate:PsychUISlider;
+  #end
+  var stepperSpeed:PsychUINumericStepper;
+  var stepperBPM:PsychUINumericStepper;
 
   function addSongUI():Void
   {
-    UI_songTitle = new FlxUIInputText(10, 10, 70, _song.song, 8);
-    UI_songTitle.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
+    UI_songTitle = new PsychUIInputText(10, 10, 90, _song.song, 8);
     blockPressWhileTypingOn.push(UI_songTitle);
 
-    var check_voices = new FlxUICheckBox(10, 25, null, null, "Has voice track", 100);
+    var check_voices = new PsychUICheckBox(10, 25, "Has voice track");
     check_voices.checked = _song.needsVoices;
-    // _song.needsVoices = check_voices.checked;
-    check_voices.callback = function() {
+    check_voices.onClick = function() {
       _song.needsVoices = check_voices.checked;
-      // trace('CHECKED!');
     };
 
-    var saveButton:FlxButton = new FlxButton(110, 8, "Save", function() {
+    var saveButton:PsychUIButton = new PsychUIButton(110, 8, "Save", function() {
       saveLevel();
     });
 
-    var reloadSong:FlxButton = new FlxButton(saveButton.x + 90, saveButton.y, "Reload Audio", function() {
+    var reloadSong:PsychUIButton = new PsychUIButton(saveButton.x + 90, saveButton.y, "Reload Audio", function() {
       currentSongName = Paths.formatToSongPath(UI_songTitle.text);
       updateJsonData();
       loadSong();
       updateWaveform();
     });
 
-    var reloadSongJson:FlxButton = new FlxButton(reloadSong.x, saveButton.y + 30, "Reload JSON", function() {
-      openSubState(new Prompt('This action will clear current progress.\n\nProceed?', 0, function() {
+    var reloadSongJson:PsychUIButton = new PsychUIButton(reloadSong.x, saveButton.y + 30, "Reload JSON", function() {
+      openSubState(new Prompt('This action will clear current progress.\n\nProceed?', function() {
         loadJson(_song.song.toLowerCase(), difficulty);
       }, null, ignoreWarnings));
     });
 
-    var loadAutosaveBtn:FlxButton = new FlxButton(reloadSongJson.x, reloadSongJson.y + 30, 'Load Backup From File', function() {
+    var loadAutosaveBtn:PsychUIButton = new PsychUIButton(reloadSongJson.x, reloadSongJson.y + 30, 'Load Backup...', function() {
       promptBackup(); // this is so assssssssssssssssssssssss
     });
 
-    var loadEventJson:FlxButton = new FlxButton(loadAutosaveBtn.x, loadAutosaveBtn.y + 30, 'Load Events', function() {
+    var loadEventJson:PsychUIButton = new PsychUIButton(loadAutosaveBtn.x, loadAutosaveBtn.y + 30, 'Load Events', function() {
       var diff:String = (specialEventsName.length > 1 ? specialEventsName : difficulty).toLowerCase();
       var songName:String = Paths.formatToSongPath(_song.song);
       var file:String = Paths.songEvents(songName, diff);
@@ -682,26 +863,26 @@ class ChartingState extends MusicBeatState
       }
     });
 
-    var saveEvents:FlxButton = new FlxButton(110, reloadSongJson.y, 'Save Events', function() {
+    var saveEvents:PsychUIButton = new PsychUIButton(110, reloadSongJson.y, 'Save Events', function() {
       saveEvents();
     });
-    var saveCompressed:FlxButton = new FlxButton(110, reloadSongJson.y + 30, 'Save Compressed', function() {
+    var saveCompressed:PsychUIButton = new PsychUIButton(110, reloadSongJson.y + 30, 'Save Compact', function() {
       saveLevel(true);
     });
-    var autosaveButton:FlxButton = new FlxButton(saveEvents.x, reloadSongJson.y + 60, "Save to Backups", function() {
+    var autosaveButton:PsychUIButton = new PsychUIButton(saveEvents.x, reloadSongJson.y + 60, "Save a Backup", function() {
       if (autoSaveTimer != null) autoSaveTimer.reset(autoSaveLength);
 
       saveLevel(true, true);
     });
 
-    var clear_events:FlxButton = new FlxButton(320, 310, 'Clear events', function() {
-      openSubState(new Prompt('This action will clear current progress.\n\nProceed?', 0, clearEvents, null, ignoreWarnings));
+    var clear_events:PsychUIButton = new PsychUIButton(180, 280, 'Clear events', function() {
+      openSubState(new Prompt('This action will clear current progress.\n\nProceed?', clearEvents, null, ignoreWarnings));
     });
-    clear_events.color = FlxColor.RED;
-    clear_events.label.color = FlxColor.WHITE;
+    clear_events.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
+    clear_events.normalStyle.textColor = FlxColor.WHITE;
 
-    var clear_notes:FlxButton = new FlxButton(320, clear_events.y + 30, 'Clear notes', function() {
-      openSubState(new Prompt('This action will clear current progress.\n\nProceed?', 0, function() {
+    var clear_notes:PsychUIButton = new PsychUIButton(clear_events.x, clear_events.y + 30, 'Clear notes', function() {
+      openSubState(new Prompt('This action will clear current progress.\n\nProceed?', function() {
         for (sec in 0..._song.notes.length)
         {
           _song.notes[sec].sectionNotes = [];
@@ -709,17 +890,15 @@ class ChartingState extends MusicBeatState
         updateGrid();
       }, null, ignoreWarnings));
     });
-    clear_notes.color = FlxColor.RED;
-    clear_notes.label.color = FlxColor.WHITE;
+    clear_notes.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
+    clear_notes.normalStyle.textColor = FlxColor.WHITE;
 
-    var stepperBPM:FlxUINumericStepper = new FlxUINumericStepper(10, 70, 1, 1, 1, 999999, 3);
+    stepperBPM = new PsychUINumericStepper(10, 70, 1, 1, 1, 999999, 3);
     stepperBPM.value = Conductor.bpm;
-    stepperBPM.name = 'song_bpm';
     blockPressWhileTypingOnStepper.push(stepperBPM);
 
-    var stepperSpeed:FlxUINumericStepper = new FlxUINumericStepper(10, stepperBPM.y + 35, 0.1, 1, 0.1, 100, 1);
+    stepperSpeed = new PsychUINumericStepper(10, stepperBPM.y + 35, 0.1, 1, 0.1, 100, 2);
     stepperSpeed.value = _song.speed;
-    stepperSpeed.name = 'song_speed';
     blockPressWhileTypingOnStepper.push(stepperSpeed);
     #if MODS_ALLOWED
     var directories:Array<String> = [
@@ -763,32 +942,26 @@ class ChartingState extends MusicBeatState
     }
     #end
 
-    //We only need to make the labels once.
-    var charLabels = FlxUIDropDownMenuCustom.makeStrIdLabelArray(characters, true);
-
-    var player1DropDown = new FlxUIDropDownMenuCustom(10, stepperSpeed.y + 45, charLabels,
-      function(character:String) {
-        _song.player1 = characters[Std.parseInt(character)];
-        updateJsonData();
-        updateHeads();
-      });
+    var player1DropDown = new PsychUIDropDownMenu(10, stepperSpeed.y + 45, characters, function(id:Int, character:String) {
+      _song.player1 = characters[id];
+      updateJsonData();
+      updateHeads();
+    });
     player1DropDown.selectedLabel = _song.player1;
     blockPressWhileScrolling.push(player1DropDown);
 
-    var gfVersionDropDown = new FlxUIDropDownMenuCustom(player1DropDown.x, player1DropDown.y + 40,
-      charLabels, function(character:String) {
-        _song.gfVersion = characters[Std.parseInt(character)];
-        updateJsonData();
-        updateHeads();
+    var gfVersionDropDown = new PsychUIDropDownMenu(player1DropDown.x, player1DropDown.y + 40, characters, function(id:Int, character:String) {
+      _song.gfVersion = characters[id];
+      updateJsonData();
+      updateHeads();
     });
     gfVersionDropDown.selectedLabel = _song.gfVersion;
     blockPressWhileScrolling.push(gfVersionDropDown);
 
-    var player2DropDown = new FlxUIDropDownMenuCustom(player1DropDown.x, gfVersionDropDown.y + 40,
-      charLabels, function(character:String) {
-        _song.player2 = characters[Std.parseInt(character)];
-        updateJsonData();
-        updateHeads();
+    var player2DropDown = new PsychUIDropDownMenu(player1DropDown.x, gfVersionDropDown.y + 40, characters, function(id:Int, character:String) {
+      _song.player2 = characters[id];
+      updateJsonData();
+      updateHeads();
     });
     player2DropDown.selectedLabel = _song.player2;
     blockPressWhileScrolling.push(player2DropDown);
@@ -842,41 +1015,37 @@ class ChartingState extends MusicBeatState
 
     if (stages.length < 1) stages.push('stage');
 
-    stageDropDown = new FlxUIDropDownMenuCustom(player1DropDown.x + 140, player1DropDown.y, FlxUIDropDownMenuCustom.makeStrIdLabelArray(stages, true),
-      function(character:String) {
-        _song.stage = stages[Std.parseInt(character)];
-      });
+    stageDropDown = new PsychUIDropDownMenu(player1DropDown.x + 140, player1DropDown.y, stages, function(id:Int, character:String) {
+      _song.stage = stages[id];
+    });
     stageDropDown.selectedLabel = _song.stage;
     blockPressWhileScrolling.push(stageDropDown);
 
-    UI_songDiff = new FlxUIInputText(stageDropDown.x, stageDropDown.y + 40, 70, CoolUtil.currentDifficulty, 8);
+    UI_songDiff = new PsychUIInputText(stageDropDown.x, stageDropDown.y + 40, 70, CoolUtil.currentDifficulty, 8);
     blockPressWhileTypingOn.push(UI_songDiff);
 
-    UI_specAudio = new FlxUIInputText(stageDropDown.x, stageDropDown.y + 70, 70, specialAudioName, 8);
+    UI_specAudio = new PsychUIInputText(stageDropDown.x, stageDropDown.y + 70, 70, specialAudioName, 8);
     blockPressWhileTypingOn.push(UI_specAudio);
 
-    UI_specEvents = new FlxUIInputText(stageDropDown.x, stageDropDown.y + 100, 70, specialEventsName, 8);
+    UI_specEvents = new PsychUIInputText(stageDropDown.x, stageDropDown.y + 100, 70, specialEventsName, 8);
     blockPressWhileTypingOn.push(UI_specEvents);
 
     var skin = PlayState.SONG.arrowSkin;
     if (skin == null) skin = '';
-    noteSkinInputText = new FlxUIInputText(player2DropDown.x, player2DropDown.y + 50, 150, skin, 8);
+    noteSkinInputText = new PsychUIInputText(player2DropDown.x, player2DropDown.y + 50, 150, skin, 8);
     blockPressWhileTypingOn.push(noteSkinInputText);
-    noteSkinInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
 
-    noteSplashesInputText = new FlxUIInputText(noteSkinInputText.x, noteSkinInputText.y + 35, 150, _song.splashSkin, 8);
+    noteSplashesInputText = new PsychUIInputText(noteSkinInputText.x, noteSkinInputText.y + 35, 150, _song.splashSkin, 8);
     blockPressWhileTypingOn.push(noteSplashesInputText);
-    noteSplashesInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
 
-    var reloadNotesButton:FlxButton = new FlxButton(noteSplashesInputText.x + 5, noteSplashesInputText.y + 20, 'Change Notes', function() {
+    var reloadNotesButton:PsychUIButton = new PsychUIButton(noteSplashesInputText.x + 5, noteSplashesInputText.y + 20, 'Change Notes', function() {
       _song.arrowSkin = noteSkinInputText.text;
       selectionNote.texture = noteSkinInputText.text;
       Paths.initDefaultSkin(noteSkinInputText.text);
       updateGrid();
     });
 
-    var tab_group_song = new FlxUI(null, UI_box);
-    tab_group_song.name = "Song";
+    final tab_group_song = UI_box.getTab('Song').menu;
     tab_group_song.add(UI_songTitle);
     tab_group_song.add(UI_songDiff);
     tab_group_song.add(UI_specAudio);
@@ -914,14 +1083,13 @@ class ChartingState extends MusicBeatState
     tab_group_song.add(player1DropDown);
     tab_group_song.add(stageDropDown);
 
-    UI_box.addGroup(tab_group_song);
-
     initPsychCamera().follow(camPos, null, 999);
   }
 
   function songJsonPopup() // you tried reloading the json, but it doesn't exist
   {
-    CoolUtil.coolError("The engine failed to load the JSON! \nEither it doesn't exist, or the name doesn't match with the one you're putting?", "JS Engine Anti-Crash Tool");
+    CoolUtil.coolError("The engine failed to load the JSON! \nEither it doesn't exist, or the name doesn't match with the one you're putting?",
+      "JS Engine Anti-Crash Tool");
   }
 
   function promptBackup()
@@ -930,7 +1098,7 @@ class ChartingState extends MusicBeatState
 
     fD.onOpen.add(f -> {
       // Kinda stupid but it works
-      openSubState(new Prompt('This action will clear current progress.\n\nProceed?', 0, function() {
+      openSubState(new Prompt('This action will clear current progress.\n\nProceed?', function() {
         try
         {
           var wrapper:SwagSong = Song.parseJSON(f);
@@ -955,144 +1123,142 @@ class ChartingState extends MusicBeatState
     fD.open("json", null, "Choose a Psych Engine Compatible Chart JSON to load as.");
   }
 
-  var gameOverCharacterInputText:FlxUIInputText;
-  var gameOverSoundInputText:FlxUIInputText;
-  var gameOverLoopInputText:FlxUIInputText;
-  var gameOverEndInputText:FlxUIInputText;
-  var creditInputText:FlxUIInputText;
-  var creditPathInputText:FlxUIInputText;
-  var creditIconInputText:FlxUIInputText;
-  var winNameInputText:FlxUIInputText;
+  var gameOverCharacterInputText:PsychUIInputText;
+  var gameOverSoundInputText:PsychUIInputText;
+  var gameOverLoopInputText:PsychUIInputText;
+  var gameOverEndInputText:PsychUIInputText;
+  var creditInputText:PsychUIInputText;
+  var creditPathInputText:PsychUIInputText;
+  var creditIconInputText:PsychUIInputText;
+  var winNameInputText:PsychUIInputText;
 
   function addSongDataUI():Void // therell be more added here later
   {
-    var tab_group_songdata = new FlxUI(null, UI_box);
-    tab_group_songdata.name = "Data";
+    final tab_group_data = UI_box.getTab('Data').menu;
 
-    creditInputText = new FlxUIInputText(10, 30, 100, _song.songCredit, 8);
+    creditInputText = new PsychUIInputText(10, 30, 100, _song.songCredit, 8);
     blockPressWhileTypingOn.push(creditInputText);
-    creditInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
 
-    creditPathInputText = new FlxUIInputText(10, 60, 100, _song.songCreditBarPath, 8);
+    creditPathInputText = new PsychUIInputText(10, 60, 100, _song.songCreditBarPath, 8);
     blockPressWhileTypingOn.push(creditPathInputText);
-    creditPathInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
 
-    creditIconInputText = new FlxUIInputText(10, 90, 100, _song.songCreditIcon, 8);
+    creditIconInputText = new PsychUIInputText(10, 90, 100, _song.songCreditIcon, 8);
     blockPressWhileTypingOn.push(creditIconInputText);
-    creditIconInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
 
-    winNameInputText = new FlxUIInputText(10, 120, 100, _song.windowName, 8);
+    winNameInputText = new PsychUIInputText(10, 120, 100, _song.windowName, 8);
     blockPressWhileTypingOn.push(winNameInputText);
-    winNameInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
 
-    gameOverCharacterInputText = new FlxUIInputText(10, winNameInputText.y + 30, 150, _song.gameOverChar != null ? _song.gameOverChar : '', 8);
+    gameOverCharacterInputText = new PsychUIInputText(10, winNameInputText.y + 30, 150, _song.gameOverChar != null ? _song.gameOverChar : '', 8);
     blockPressWhileTypingOn.push(gameOverCharacterInputText);
 
-    gameOverSoundInputText = new FlxUIInputText(10, gameOverCharacterInputText.y + 35, 150, _song.gameOverSound != null ? _song.gameOverSound : '', 8);
+    gameOverSoundInputText = new PsychUIInputText(10, gameOverCharacterInputText.y + 35, 150, _song.gameOverSound != null ? _song.gameOverSound : '', 8);
     blockPressWhileTypingOn.push(gameOverSoundInputText);
 
-    gameOverLoopInputText = new FlxUIInputText(10, gameOverSoundInputText.y + 35, 150, _song.gameOverLoop != null ? _song.gameOverLoop : '', 8);
+    gameOverLoopInputText = new PsychUIInputText(10, gameOverSoundInputText.y + 35, 150, _song.gameOverLoop != null ? _song.gameOverLoop : '', 8);
     blockPressWhileTypingOn.push(gameOverLoopInputText);
 
-    gameOverEndInputText = new FlxUIInputText(10, gameOverLoopInputText.y + 35, 150, _song.gameOverEnd != null ? _song.gameOverEnd : '', 8);
+    gameOverEndInputText = new PsychUIInputText(10, gameOverLoopInputText.y + 35, 150, _song.gameOverEnd != null ? _song.gameOverEnd : '', 8);
     blockPressWhileTypingOn.push(gameOverEndInputText);
-    //
 
-    var check_disableNoteRGB:FlxUICheckBox = new FlxUICheckBox(10, 270, null, null, "Disable Note RGB", 100);
+    var check_disableNoteRGB:PsychUICheckBox = new PsychUICheckBox(10, 270, "Disable Note RGB", 100);
     check_disableNoteRGB.checked = (_song.disableNoteRGB == true);
-    check_disableNoteRGB.callback = function() {
+    check_disableNoteRGB.onClick = function() {
       _song.disableNoteRGB = check_disableNoteRGB.checked;
       updateGrid();
-      // trace('CHECKED!');
     };
 
-    tab_group_songdata.add(gameOverCharacterInputText);
-    tab_group_songdata.add(gameOverSoundInputText);
-    tab_group_songdata.add(gameOverLoopInputText);
-    tab_group_songdata.add(gameOverEndInputText);
+    tab_group_data.add(gameOverCharacterInputText);
+    tab_group_data.add(gameOverSoundInputText);
+    tab_group_data.add(gameOverLoopInputText);
+    tab_group_data.add(gameOverEndInputText);
 
-    tab_group_songdata.add(check_disableNoteRGB);
+    tab_group_data.add(check_disableNoteRGB);
 
-    tab_group_songdata.add(new FlxText(gameOverCharacterInputText.x, gameOverCharacterInputText.y - 15, 0, 'Game Over Character Name:'));
-    tab_group_songdata.add(new FlxText(gameOverSoundInputText.x, gameOverSoundInputText.y - 15, 0, 'Game Over Death Sound (sounds/):'));
-    tab_group_songdata.add(new FlxText(gameOverLoopInputText.x, gameOverLoopInputText.y - 15, 0, 'Game Over Loop Music (music/):'));
-    tab_group_songdata.add(new FlxText(gameOverEndInputText.x, gameOverEndInputText.y - 15, 0, 'Game Over Retry Music (music/):'));
+    tab_group_data.add(new FlxText(gameOverCharacterInputText.x, gameOverCharacterInputText.y - 15, 0, 'Game Over Character Name:'));
+    tab_group_data.add(new FlxText(gameOverSoundInputText.x, gameOverSoundInputText.y - 15, 0, 'Game Over Death Sound (sounds/):'));
+    tab_group_data.add(new FlxText(gameOverLoopInputText.x, gameOverLoopInputText.y - 15, 0, 'Game Over Loop Music (music/):'));
+    tab_group_data.add(new FlxText(gameOverEndInputText.x, gameOverEndInputText.y - 15, 0, 'Game Over Retry Music (music/):'));
 
-    tab_group_songdata.add(creditInputText);
-    tab_group_songdata.add(creditPathInputText);
-    tab_group_songdata.add(creditIconInputText);
-    tab_group_songdata.add(new FlxText(creditInputText.x, creditInputText.y - 15, 0, 'Song Credit:'));
-    tab_group_songdata.add(new FlxText(creditPathInputText.x, creditPathInputText.y - 15, 0, 'Credit Bar Path:'));
-    tab_group_songdata.add(new FlxText(creditIconInputText.x, creditIconInputText.y - 15, 0, 'Credit Icon:'));
-    tab_group_songdata.add(winNameInputText);
-    tab_group_songdata.add(new FlxText(winNameInputText.x, winNameInputText.y - 15, 0, 'Window Name:'));
+    tab_group_data.add(creditInputText);
+    tab_group_data.add(creditPathInputText);
+    tab_group_data.add(creditIconInputText);
+    tab_group_data.add(new FlxText(creditInputText.x, creditInputText.y - 15, 0, 'Song Credit:'));
+    tab_group_data.add(new FlxText(creditPathInputText.x, creditPathInputText.y - 15, 0, 'Credit Bar Path:'));
+    tab_group_data.add(new FlxText(creditIconInputText.x, creditIconInputText.y - 15, 0, 'Credit Icon:'));
+    tab_group_data.add(winNameInputText);
+    tab_group_data.add(new FlxText(winNameInputText.x, winNameInputText.y - 15, 0, 'Window Name:'));
 
-    UI_box.addGroup(tab_group_songdata);
+    var themeDropDown = new PsychUIDropDownMenu(180, 30, ['default', 'light', 'dark', 'vslice'], function(id:Int, name:String) {
+      changeTheme(cast name);
+    });
+    themeDropDown.selectedLabel = cast theme;
+    blockPressWhileScrolling.push(themeDropDown);
+    tab_group_data.add(new FlxText(themeDropDown.x, themeDropDown.y - 15, 0, 'Editor Theme:'));
+    tab_group_data.add(themeDropDown); // added last so its list draws on top
   }
 
-  var stepperBeats:FlxUINumericStepper;
-  var check_mustHitSection:FlxUICheckBox;
-  var check_gfSection:FlxUICheckBox;
-  var check_changeBPM:FlxUICheckBox;
-  var stepperSectionBPM:FlxUINumericStepper;
-  var check_altAnim:FlxUICheckBox;
-  var check_crossFade:FlxUICheckBox;
+  var stepperBeats:PsychUINumericStepper;
+  var check_mustHitSection:PsychUICheckBox;
+  var check_gfSection:PsychUICheckBox;
+  var check_changeBPM:PsychUICheckBox;
+  var stepperSectionBPM:PsychUINumericStepper;
+  var check_altAnim:PsychUICheckBox;
+  var check_crossFade:PsychUICheckBox;
 
   var notesCopied:Array<Dynamic>;
-  var CopyLastSectionCount:FlxUINumericStepper;
-  var CopyFutureSectionCount:FlxUINumericStepper;
-  var CopyLoopCount:FlxUINumericStepper;
-  var copyMultiSectButton:FlxButton;
+  var CopyLastSectionCount:PsychUINumericStepper;
+  var CopyFutureSectionCount:PsychUINumericStepper;
+  var CopyLoopCount:PsychUINumericStepper;
+  var copyMultiSectButton:PsychUIButton;
 
-  var deleteSecStart:FlxUINumericStepper;
-  var deleteSecEnd:FlxUINumericStepper;
-  var deleteSections:FlxButton;
+  var deleteSecStart:PsychUINumericStepper;
+  var deleteSecEnd:PsychUINumericStepper;
+  var deleteSections:PsychUIButton;
 
   function addSectionUI():Void
   {
-    var tab_group_section = new FlxUI(null, UI_box);
-    tab_group_section.name = 'Section';
+    final tab_group_section = UI_box.getTab('Section').menu;
 
-    check_mustHitSection = new FlxUICheckBox(10, 15, null, null, "Must hit section", 100);
+    check_mustHitSection = new PsychUICheckBox(10, 15, "Must hit section");
     check_mustHitSection.name = 'check_mustHit';
-    check_mustHitSection.checked = (_song.notes[curSec] != null ? _song.notes[curSec].mustHitSection : true);
+    check_mustHitSection.checked = _song.notes[curSec] != null ? _song.notes[curSec].mustHitSection : true;
 
-    check_gfSection = new FlxUICheckBox(10, check_mustHitSection.y + 22, null, null, "GF section", 100);
+    check_gfSection = new PsychUICheckBox(10, check_mustHitSection.y + 22, "GF section", 100);
     check_gfSection.name = 'check_gf';
     check_gfSection.checked = (_song.notes[curSec] != null ? _song.notes[curSec].gfSection : false);
-    // _song.needsVoices = check_mustHit.checked;
 
-    check_altAnim = new FlxUICheckBox(check_gfSection.x + 120, check_gfSection.y, null, null, "Alt Animation", 100);
+    check_altAnim = new PsychUICheckBox(check_gfSection.x + 120, check_mustHitSection.y, "Alt Animation", 100);
     check_altAnim.checked = (_song.notes[curSec] != null ? _song.notes[curSec].altAnim : false);
 
-    stepperBeats = new FlxUINumericStepper(10, 100, 1, 4, 1, 8192, 2); // idk why youd need 8k beats in a single section but ok i guess??
+    stepperBeats = new PsychUINumericStepper(10, 100, 1, 4, 1, 8192, 2); // idk why youd need 8k beats in a single section but ok i guess??
     stepperBeats.value = getSectionBeats();
     stepperBeats.name = 'section_beats';
     blockPressWhileTypingOnStepper.push(stepperBeats);
     check_altAnim.name = 'check_altAnim';
 
-    check_crossFade = new FlxUICheckBox(130, 60, null, null, "Cross Fade", 100);
-		check_crossFade.checked = _song.notes[curSec].crossFade;
-		check_crossFade.name = 'check_crossFade';
+    check_crossFade = new PsychUICheckBox(check_gfSection.x + 120, check_gfSection.y, "Cross Fade", 100);
+    check_crossFade.checked = _song.notes[curSec].crossFade;
+    check_crossFade.name = 'check_crossFade';
 
-    check_changeBPM = new FlxUICheckBox(10, stepperBeats.y + 30, null, null, 'Change BPM', 100);
+    check_changeBPM = new PsychUICheckBox(10, stepperBeats.y + 30, 'Change BPM', 100);
     check_changeBPM.checked = (_song.notes[curSec] != null ? _song.notes[curSec].changeBPM : false);
     check_changeBPM.name = 'check_changeBPM';
 
-    stepperSectionBPM = new FlxUINumericStepper(10, check_changeBPM.y + 20, 1, Conductor.bpm, 1, 999999, 3);
+    stepperSectionBPM = new PsychUINumericStepper(10, check_changeBPM.y + 20, 1, Conductor.bpm, 1, 999999, 3);
     if (check_changeBPM.checked)
     {
       stepperSectionBPM.value = _song.notes[curSec].bpm;
-    } else
+    }
+    else
     {
       stepperSectionBPM.value = Conductor.bpm;
     }
     stepperSectionBPM.name = 'section_bpm';
     blockPressWhileTypingOnStepper.push(stepperSectionBPM);
 
-    var check_eventsSec:FlxUICheckBox = null;
-    var check_notesSec:FlxUICheckBox = null;
-    var copyButton:FlxButton = new FlxButton(10, 190, "Copy Section", function() {
+    var check_eventsSec:PsychUICheckBox = null;
+    var check_notesSec:PsychUICheckBox = null;
+    var copyButton:PsychUIButton = new PsychUIButton(10, 190, "Copy Section", function() {
       notesCopied = [];
       var srcStart:Float = secStartAbs(curSec);
       var srcEnd:Float = secStartAbs(curSec + 1);
@@ -1111,13 +1277,14 @@ class ChartingState extends MusicBeatState
         if (event[0] >= srcStart && event[0] < srcEnd)
         {
           var arr:Array<Dynamic> = [];
-          for (e in cast(event[1], Array<Dynamic>)) arr.push([e[0], e[1], e[2]]);
+          for (e in cast(event[1], Array<Dynamic>))
+            arr.push([e[0], e[1], e[2]]);
           notesCopied.push([(event[0] - srcStart) / msPerBeat, -1, arr]);
         }
       }
     });
 
-    var pasteButton:FlxButton = new FlxButton(copyButton.x + 100, copyButton.y, "Paste Section", function() {
+    var pasteButton:PsychUIButton = new PsychUIButton(copyButton.x + 100, copyButton.y, "Paste Section", function() {
       if (notesCopied == null || notesCopied.length < 1) return;
       saveUndo(_song);
 
@@ -1132,7 +1299,8 @@ class ChartingState extends MusicBeatState
           if (check_eventsSec.checked)
           {
             var arr:Array<Dynamic> = [];
-            for (e in cast(note[2], Array<Dynamic>)) arr.push([e[0], e[1], e[2]]);
+            for (e in cast(note[2], Array<Dynamic>))
+              arr.push([e[0], e[1], e[2]]);
             _song.events.push([newStrumTime, arr]);
           }
         }
@@ -1147,7 +1315,7 @@ class ChartingState extends MusicBeatState
       updateGrid(false);
     });
 
-    var clearSectionButton:FlxButton = new FlxButton(pasteButton.x + 100, pasteButton.y, "Clear", function() {
+    var clearSectionButton:PsychUIButton = new PsychUIButton(pasteButton.x + 100, pasteButton.y, "Clear", function() {
       if (check_notesSec.checked)
       {
         _song.notes[curSec].sectionNotes = [];
@@ -1171,15 +1339,15 @@ class ChartingState extends MusicBeatState
       updateGrid(false);
       updateNoteUI();
     });
-    clearSectionButton.color = FlxColor.RED;
-    clearSectionButton.label.color = FlxColor.WHITE;
+    clearSectionButton.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
+    clearSectionButton.normalStyle.textColor = FlxColor.WHITE;
 
-    check_notesSec = new FlxUICheckBox(10, clearSectionButton.y + 25, null, null, "Notes", 60);
+    check_notesSec = new PsychUICheckBox(10, clearSectionButton.y + 25, "Notes", 60);
     check_notesSec.checked = true;
-    check_eventsSec = new FlxUICheckBox(check_notesSec.x + 100, check_notesSec.y, null, null, "Events", 60);
+    check_eventsSec = new PsychUICheckBox(check_notesSec.x + 100, check_notesSec.y, "Events", 60);
     check_eventsSec.checked = true;
 
-    var swapSection:FlxButton = new FlxButton(10, check_notesSec.y + 40, "Swap section", function() {
+    var swapSection:PsychUIButton = new PsychUIButton(10, check_notesSec.y + 40, "Swap section", function() {
       for (i in 0..._song.notes[curSec].sectionNotes.length)
       {
         var note:Array<Dynamic> = _song.notes[curSec].sectionNotes[i];
@@ -1189,8 +1357,8 @@ class ChartingState extends MusicBeatState
       updateGrid(false);
     });
 
-    var stepperCopy:FlxUINumericStepper = null;
-    var copyLastButton:FlxButton = new FlxButton(10, swapSection.y + 30, "Copy last section", function() {
+    var stepperCopy:PsychUINumericStepper = null;
+    var copyLastButton:PsychUIButton = new PsychUIButton(10, swapSection.y + 30, "Copy Last Section", function() {
       saveUndo(_song); // in case you copy from the wrong section and want to easily undo it
       var value:Int = Std.int(stepperCopy.value);
       if (value == 0) return;
@@ -1223,21 +1391,22 @@ class ChartingState extends MusicBeatState
           if (event[0] >= srcStart && event[0] < srcEnd)
           {
             var arr:Array<Dynamic> = [];
-            for (e in cast(event[1], Array<Dynamic>)) arr.push([e[0], e[1], e[2]]);
+            for (e in cast(event[1], Array<Dynamic>))
+              arr.push([e[0], e[1], e[2]]);
             newEvents.push([dstStart + (event[0] - srcStart) * ratio, arr]);
           }
         }
-        for (ev in newEvents) _song.events.push(ev);
+        for (ev in newEvents)
+          _song.events.push(ev);
       }
       updateGrid(false);
     });
-    copyLastButton.setGraphicSize(80, 30);
-    copyLastButton.updateHitbox();
+    copyLastButton.resize(80, 26);
 
-    stepperCopy = new FlxUINumericStepper(copyLastButton.x + 100, copyLastButton.y, 1, 1, -999, 999, 0);
+    stepperCopy = new PsychUINumericStepper(copyLastButton.x + 100, copyLastButton.y, 1, 1, -999, 999, 0);
     blockPressWhileTypingOnStepper.push(stepperCopy);
 
-    var duetButton:FlxButton = new FlxButton(10, copyLastButton.y + 45, "Duet Notes", function() {
+    var duetButton:PsychUIButton = new PsychUIButton(10, copyLastButton.y + 45, "Duet Notes", function() {
       var duetNotes:Array<Array<Dynamic>> = [];
       for (note in _song.notes[curSec].sectionNotes)
       {
@@ -1245,7 +1414,8 @@ class ChartingState extends MusicBeatState
         if (boob > 3)
         {
           boob -= 4;
-        } else
+        }
+        else
         {
           boob += 4;
         }
@@ -1261,7 +1431,7 @@ class ChartingState extends MusicBeatState
 
       updateGrid(false);
     });
-    var mirrorButton:FlxButton = new FlxButton(duetButton.x + 100, duetButton.y, "Mirror Notes", function() {
+    var mirrorButton:PsychUIButton = new PsychUIButton(duetButton.x + 100, duetButton.y, "Mirror Notes", function() {
       for (note in _song.notes[curSec].sectionNotes)
       {
         var boob = note[1] % 4;
@@ -1273,7 +1443,7 @@ class ChartingState extends MusicBeatState
 
       updateGrid(false);
     });
-    var clearLeftSectionButton:FlxButton = new FlxButton(duetButton.x, duetButton.y + 30, "Clear Left Side", function() {
+    var clearLeftSectionButton:PsychUIButton = new PsychUIButton(duetButton.x, duetButton.y + 30, "Clear Left Side", function() {
       if (_song.notes[curSec] == null || _song.notes[curSec] != null && _song.notes[curSec].sectionNotes == null) return;
       saveUndo(_song); // this is really weird so im saving it as an undoable action just in case it does the wrong section
       var removeThese = [];
@@ -1295,7 +1465,7 @@ class ChartingState extends MusicBeatState
       updateGrid(false);
       updateNoteUI();
     });
-    var clearRightSectionButton:FlxButton = new FlxButton(clearLeftSectionButton.x + 100, clearLeftSectionButton.y, "Clear Right Side", function() {
+    var clearRightSectionButton:PsychUIButton = new PsychUIButton(clearLeftSectionButton.x + 100, clearLeftSectionButton.y, "Clear Right Side", function() {
       if (_song.notes[curSec] == null || _song.notes[curSec] != null && _song.notes[curSec].sectionNotes == null) return;
       saveUndo(_song); // this is really weird so im saving it as an undoable action just in case it does the wrong section
       var removeThese = [];
@@ -1317,69 +1487,69 @@ class ChartingState extends MusicBeatState
       updateGrid(false);
       updateNoteUI();
     });
-    clearLeftSectionButton.color = FlxColor.RED;
-    clearLeftSectionButton.label.color = FlxColor.WHITE;
-    clearRightSectionButton.color = FlxColor.RED;
-    clearRightSectionButton.label.color = FlxColor.WHITE;
+    clearLeftSectionButton.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
+    clearLeftSectionButton.normalStyle.textColor = FlxColor.WHITE;
+    clearRightSectionButton.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
+    clearRightSectionButton.normalStyle.textColor = FlxColor.WHITE;
 
-    var stepperSectionJump:FlxUINumericStepper = new FlxUINumericStepper(clearSectionButton.x, clearSectionButton.y + 30, 1, 0, 0, 999999, 0);
+    var stepperSectionJump:PsychUINumericStepper = new PsychUINumericStepper(clearSectionButton.x, clearSectionButton.y + 30, 1, 0, 0, 999999, 0);
     blockPressWhileTypingOnStepper.push(stepperSectionJump);
 
-    var jumpSection:FlxButton = new FlxButton(clearSectionButton.x, stepperSectionJump.y + 20, "Jump Section", function() {
+    var jumpSection:PsychUIButton = new PsychUIButton(clearSectionButton.x, stepperSectionJump.y + 20, "Jump Section", function() {
       var value:Int = Std.int(stepperSectionJump.value);
       changeSection(value);
     });
 
-    var CopyNextSectionCount:FlxUINumericStepper = new FlxUINumericStepper(jumpSection.x, jumpSection.y + 60, 1, 1, -16384, 16384, 0);
+    var CopyNextSectionCount:PsychUINumericStepper = new PsychUINumericStepper(jumpSection.x, jumpSection.y + 60, 1, 1, -16384, 16384, 0);
     blockPressWhileTypingOnStepper.push(CopyNextSectionCount);
 
-    CopyLastSectionCount = new FlxUINumericStepper(CopyNextSectionCount.x + 100, CopyNextSectionCount.y, 1, 1, -16384, 16384, 0);
+    CopyLastSectionCount = new PsychUINumericStepper(CopyNextSectionCount.x + 100, CopyNextSectionCount.y, 1, 1, -16384, 16384, 0);
     blockPressWhileTypingOnStepper.push(CopyLastSectionCount);
 
-    CopyFutureSectionCount = new FlxUINumericStepper(CopyLastSectionCount.x + 70, CopyLastSectionCount.y, 1, 1, -16384, 16384, 0);
+    CopyFutureSectionCount = new PsychUINumericStepper(CopyLastSectionCount.x + 70, CopyLastSectionCount.y, 1, 1, -16384, 16384, 0);
     blockPressWhileTypingOnStepper.push(CopyFutureSectionCount);
 
-    CopyLoopCount = new FlxUINumericStepper(CopyFutureSectionCount.x - 60, CopyLastSectionCount.y + 40, 1, 1, -16384, 16384, 0);
+    CopyLoopCount = new PsychUINumericStepper(CopyFutureSectionCount.x - 60, CopyLastSectionCount.y + 40, 1, 1, -16384, 16384, 0);
     blockPressWhileTypingOnStepper.push(CopyLoopCount);
 
-    copyMultiSectButton = new FlxButton(CopyFutureSectionCount.x, CopyLastSectionCount.y + 40,
-    "Copy from the last " + Std.int(CopyLastSectionCount.value)
-    + " to the next " + Std.int(CopyFutureSectionCount.value)
-    + " sections, " + Std.int(CopyLoopCount.value) + " times",
-    function() {
-      var swapNotes:Bool = FlxG.keys.pressed.CONTROL;
-      var value1:Int = Std.int(CopyLastSectionCount.value);
-      var value2:Int = Std.int(CopyFutureSectionCount.value) * Std.int(CopyLoopCount.value);
-      if (value1 == 0 || (!check_notesSec.checked && !check_eventsSec.checked)) return;
+    copyMultiSectButton = new PsychUIButton(CopyFutureSectionCount.x + 20, CopyLastSectionCount.y + 40,
+      "Copy from the last " + Std.int(CopyLastSectionCount.value)
+      + " to the next " + Std.int(CopyFutureSectionCount.value) + " sections, "
+      + Std.int(CopyLoopCount.value) + " times",
+      function() {
+        var swapNotes:Bool = FlxG.keys.pressed.CONTROL;
+        var value1:Int = Std.int(CopyLastSectionCount.value);
+        var value2:Int = Std.int(CopyFutureSectionCount.value) * Std.int(CopyLoopCount.value);
+        if (value1 == 0 || (!check_notesSec.checked && !check_eventsSec.checked)) return;
 
-      saveUndo(_song);
+        saveUndo(_song);
 
-      for (i in 0...value2)
-      {
-        // Source/destination are always relative to the section we're currently in
-        var srcSec:Int = curSec - value1;
-        if (srcSec < 0 || _song.notes[srcSec] == null)
+        for (i in 0...value2)
         {
-          trace("The section obtained from value 1 would cause the game to copy notes from a section that doesn't exist.");
-          break;
-        }
+          // Source/destination are always relative to the section we're currently in
+          var srcSec:Int = curSec - value1;
+          if (srcSec < 0 || _song.notes[srcSec] == null)
+          {
+            trace("The section obtained from value 1 would cause the game to copy notes from a section that doesn't exist.");
+            break;
+          }
 
-        var srcStart:Float = secStartAbs(srcSec);
-        var dstStart:Float = secStartAbs(curSec);
-        var ratio:Float = secBPM(srcSec) / secBPM(curSec);
+          var srcStart:Float = secStartAbs(srcSec);
+          var dstStart:Float = secStartAbs(curSec);
+          var ratio:Float = secBPM(srcSec) / secBPM(curSec);
 
         if (check_notesSec.checked)
         {
           for (note in _song.notes[srcSec].sectionNotes)
-          {
-            var data = note[1];
-            if (swapNotes) data = Std.int(note[1] + 4) % 8;
-            var sus:Dynamic = (note[2] != null) ? note[2] * ratio : note[2];
-            _song.notes[curSec].sectionNotes.push([
-              dstStart + (note[0] - srcStart) * ratio,
-              data, sus, note[3], note[4]
-            ]);
-          }
+            {
+              var data = note[1];
+              if (swapNotes) data = Std.int(note[1] + 4) % 8;
+              var sus:Dynamic = (note[2] != null) ? note[2] * ratio : note[2];
+              _song.notes[curSec].sectionNotes.push([
+                dstStart + (note[0] - srcStart) * ratio,
+                data, sus, note[3], note[4]
+              ]);
+            }
         }
 
         if (check_eventsSec.checked)
@@ -1405,29 +1575,32 @@ class ChartingState extends MusicBeatState
             _song.events.push(ev);
         }
 
-        if (sectionStartTime(1) > FlxG.sound.music.length)
-        {
-          trace('Last possible section reached!');
-          break;
-        }
-        if (_song.notes[curSec + 1] == null)
-        {
-          addSection(getSectionBeats());
-        }
-        changeSection(curSec + 1, true, false);
+          if (sectionStartTime(1) > FlxG.sound.music.length)
+          {
+            // trace('Last possible section reached!');
+            break;
+          }
+          if (_song.notes[curSec + 1] == null)
+          {
+            addSection(getSectionBeats());
+          }
+          changeSection(curSec + 1, true, false);
 
-        // Feel free to comment this out.
-        trace('Loops Remaining: ' + (value2 - i) + ', current note count: '
-          + FlxStringUtil.formatMoney(CoolUtil.getNoteAmount(_song), false) + ' Notes');
-      }
-      changeSection(curSec); //refresh the grid
-    });
-    copyMultiSectButton.color = FlxColor.BLUE;
-    copyMultiSectButton.label.color = FlxColor.WHITE;
-    copyMultiSectButton.setGraphicSize(Std.int(copyMultiSectButton.width), Std.int(copyMultiSectButton.height));
-    copyMultiSectButton.updateHitbox();
+		  /*
+          trace('Loops Remaining: '
+            + (value2 - i)
+            + ', current note count: '
+            + FlxStringUtil.formatMoney(CoolUtil.getNoteAmount(_song), false)
+            + ' Notes');
+		  */
+        }
+        changeSection(curSec); // refresh the grid
+      });
+    copyMultiSectButton.normalStyle.bgColor = FlxColor.BLUE.getDarkened(0.4);
+    copyMultiSectButton.normalStyle.textColor = FlxColor.WHITE;
+    copyMultiSectButton.resize(Std.int(copyMultiSectButton.width), Std.int(copyMultiSectButton.height));
 
-    var copyNextButton:FlxButton = new FlxButton(CopyNextSectionCount.x, CopyNextSectionCount.y + 20, "Copy to the next..", function() {
+    var copyNextButton:PsychUIButton = new PsychUIButton(CopyNextSectionCount.x, CopyNextSectionCount.y + 20, "Copy to the next..", function() {
       var swapNotes:Bool = FlxG.keys.pressed.CONTROL;
       var value:Int = Std.int(CopyNextSectionCount.value);
       if (value == 0 || (!check_notesSec.checked && !check_eventsSec.checked))
@@ -1506,16 +1679,16 @@ class ChartingState extends MusicBeatState
       }
       updateGrid(false);
     });
-    copyNextButton.color = FlxColor.CYAN;
-    copyNextButton.label.color = FlxColor.WHITE;
+    copyNextButton.normalStyle.bgColor = FlxColor.CYAN.getDarkened(0.4);
+    copyNextButton.normalStyle.textColor = FlxColor.WHITE;
 
-    deleteSecStart = new FlxUINumericStepper(copyMultiSectButton.x + 80, CopyLastSectionCount.y, 1, 1, -16384, 16384, 0);
+    deleteSecStart = new PsychUINumericStepper(copyMultiSectButton.x + 80, CopyLastSectionCount.y, 1, 1, -16384, 16384, 0);
     blockPressWhileTypingOnStepper.push(deleteSecStart);
 
-    deleteSecEnd = new FlxUINumericStepper(deleteSecStart.x + 60, CopyLastSectionCount.y, 1, 1, -16384, 16384, 0);
+    deleteSecEnd = new PsychUINumericStepper(deleteSecStart.x + 60, CopyLastSectionCount.y, 1, 1, -16384, 16384, 0);
     blockPressWhileTypingOnStepper.push(deleteSecEnd);
 
-    deleteSections = new FlxButton(deleteSecStart.x
+    deleteSections = new PsychUIButton(deleteSecStart.x
       + 30, CopyLastSectionCount.y
       + 40,
       "Delete sections "
@@ -1557,10 +1730,8 @@ class ChartingState extends MusicBeatState
             }
         }
     });
-    deleteSections.color = FlxColor.YELLOW;
-    deleteSections.label.color = FlxColor.WHITE;
-    deleteSections.setGraphicSize(Std.int(deleteSections.width), Std.int(deleteSections.height));
-    deleteSections.updateHitbox();
+    deleteSections.normalStyle.bgColor = FlxColor.YELLOW.getDarkened(0.4);
+    deleteSections.normalStyle.textColor = FlxColor.WHITE;
 
     tab_group_section.add(stepperSectionJump);
     tab_group_section.add(jumpSection);
@@ -1593,26 +1764,23 @@ class ChartingState extends MusicBeatState
     tab_group_section.add(mirrorButton);
     tab_group_section.add(copyMultiSectButton);
     tab_group_section.add(deleteSections);
-
-    UI_box.addGroup(tab_group_section);
   }
 
-  var stepperSusLength:FlxUINumericStepper;
-  var strumTimeInputText:FlxUIInputText; // I wanted to use a stepper but we can't scale these as far as i know :(
-  var noteTypeDropDown:FlxUIDropDownMenuCustom;
+  var stepperSusLength:PsychUINumericStepper;
+  var strumTimeInputText:PsychUIInputText; // I wanted to use a stepper but we can't scale these as far as i know :(
+  var noteTypeDropDown:PsychUIDropDownMenu;
   var currentType:Int = 0;
 
   function addNoteUI():Void
   {
-    var tab_group_note = new FlxUI(null, UI_box);
-    tab_group_note.name = 'Note';
+    final tab_group_note = UI_box.getTab('Note').menu;
 
-    stepperSusLength = new FlxUINumericStepper(10, 25, 0.5, 0, 0, 1024, 3);
+    stepperSusLength = new PsychUINumericStepper(10, 25, 0.5, 0, 0, 1024, 3);
     stepperSusLength.value = 0;
     stepperSusLength.name = 'note_susLength';
     blockPressWhileTypingOnStepper.push(stepperSusLength);
 
-    strumTimeInputText = new FlxUIInputText(10, 65, 180, "0");
+    strumTimeInputText = new PsychUIInputText(10, 65, 180, "0");
     tab_group_note.add(strumTimeInputText);
     blockPressWhileTypingOn.push(strumTimeInputText);
 
@@ -1680,7 +1848,7 @@ class ChartingState extends MusicBeatState
       displayNameList[i] = i + '. ' + displayNameList[i];
     }
 
-    noteTypeDropDown = new FlxUIDropDownMenuCustom(10, 105, FlxUIDropDownMenuCustom.makeStrIdLabelArray(displayNameList, true), function(character:String) {
+    noteTypeDropDown = new PsychUIDropDownMenu(10, 105, displayNameList, function(id:Int, character:String) {
       currentType = Std.parseInt(character);
       if (curSelectedNote != null && curSelectedNote[1] > -1)
       {
@@ -1690,7 +1858,7 @@ class ChartingState extends MusicBeatState
     });
     blockPressWhileScrolling.push(noteTypeDropDown);
 
-    var leftSectionNotetype:FlxButton = new FlxButton(noteTypeDropDown.x, noteTypeDropDown.y + 40, "Left Side to Notetype", function() {
+    var leftSectionNotetype:PsychUIButton = new PsychUIButton(noteTypeDropDown.x, noteTypeDropDown.y + 40, "Notetype to Left", function() {
       for (i in 0..._song.notes[curSec].sectionNotes.length)
       {
         var note:Array<Dynamic> = _song.notes[curSec].sectionNotes[i];
@@ -1702,7 +1870,7 @@ class ChartingState extends MusicBeatState
       }
       updateGrid(false);
     });
-    var rightSectionNotetype:FlxButton = new FlxButton(leftSectionNotetype.x + 90, leftSectionNotetype.y, "Right Side to Notetype", function() {
+    var rightSectionNotetype:PsychUIButton = new PsychUIButton(leftSectionNotetype.x + 90, leftSectionNotetype.y, "Notetype to Right", function() {
       for (i in 0..._song.notes[curSec].sectionNotes.length)
       {
         var note:Array<Dynamic> = _song.notes[curSec].sectionNotes[i];
@@ -1723,81 +1891,74 @@ class ChartingState extends MusicBeatState
     tab_group_note.add(stepperSusLength);
     tab_group_note.add(strumTimeInputText);
     tab_group_note.add(noteTypeDropDown);
-
-    UI_box.addGroup(tab_group_note);
   }
 
-  var check_stackActive:FlxUICheckBox;
-  var stepperStackNum:FlxUINumericStepper;
-  var stepperStackOffset:FlxUINumericStepper;
-  var stepperStackSideOffset:FlxUINumericStepper;
-  var stepperShrinkAmount:FlxUINumericStepper;
+  var check_stackActive:PsychUICheckBox;
+  var stepperStackNum:PsychUINumericStepper;
+  var stepperStackOffset:PsychUINumericStepper;
+  var stepperStackSideOffset:PsychUINumericStepper;
+  var stepperShrinkAmount:PsychUINumericStepper;
 
   function addNoteStackingUI():Void
   {
-    var tab_group_stacking = new FlxUI(null, UI_box);
-    tab_group_stacking.name = 'Note Spamming';
+    final tab_group_stacking = UI_box.getTab('Spam').menu;
 
-    check_stackActive = new FlxUICheckBox(10, 10, null, null, "Enable EZ Spam Mode", 100);
+    check_stackActive = new PsychUICheckBox(10, 10, "Enable EZ Spam Mode", 100);
     check_stackActive.name = 'check_stackActive';
 
-    stepperStackNum = new FlxUINumericStepper(10, 30, 1, 1, 0, 999999, 4);
+    stepperStackNum = new PsychUINumericStepper(10, 30, 1, 1, 0, 999999, 4);
     stepperStackNum.name = 'stack_count';
     blockPressWhileTypingOnStepper.push(stepperStackNum);
 
-    var doubleSpamNum:FlxButton = new FlxButton(stepperStackNum.x, stepperStackNum.y + 20, 'x2 Amount', function() {
+    var doubleSpamNum:PsychUIButton = new PsychUIButton(stepperStackNum.x, stepperStackNum.y + 20, 'x2 Amount', function() {
       stepperStackNum.value *= 2;
     });
-    doubleSpamNum.setGraphicSize(Std.int(doubleSpamNum.width), Std.int(doubleSpamNum.height));
-    doubleSpamNum.color = FlxColor.GREEN;
-    doubleSpamNum.label.color = FlxColor.WHITE;
+    doubleSpamNum.normalStyle.bgColor = FlxColor.GREEN;
+    doubleSpamNum.normalStyle.textColor = FlxColor.WHITE;
 
-    var halfSpamNum:FlxButton = new FlxButton(doubleSpamNum.x + doubleSpamNum.width + 20, doubleSpamNum.y, 'x0.5 Amount', function() {
+    var halfSpamNum:PsychUIButton = new PsychUIButton(doubleSpamNum.x + doubleSpamNum.width + 20, doubleSpamNum.y, 'x0.5 Amount', function() {
       stepperStackNum.value /= 2;
     });
-    halfSpamNum.setGraphicSize(Std.int(halfSpamNum.width), Std.int(halfSpamNum.height));
-    halfSpamNum.color = FlxColor.RED;
-    halfSpamNum.label.color = FlxColor.WHITE;
+    halfSpamNum.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
+    halfSpamNum.normalStyle.textColor = FlxColor.WHITE;
 
-    stepperStackOffset = new FlxUINumericStepper(10, 80, 1, 1, 0, 999999, 4);
+    stepperStackOffset = new PsychUINumericStepper(10, 80, 1, 1, 0, 999999, 4);
     stepperStackOffset.name = 'stack_offset';
     blockPressWhileTypingOnStepper.push(stepperStackOffset);
 
-    var doubleSpamMult:FlxButton = new FlxButton(stepperStackOffset.x, stepperStackOffset.y + 20, 'x2 SM', function() {
+    var doubleSpamMult:PsychUIButton = new PsychUIButton(stepperStackOffset.x, stepperStackOffset.y + 20, 'x2 SM', function() {
       stepperStackOffset.value *= 2;
     });
-    doubleSpamMult.color = FlxColor.GREEN;
-    doubleSpamMult.label.color = FlxColor.WHITE;
+    doubleSpamMult.normalStyle.bgColor = FlxColor.GREEN;
+    doubleSpamMult.normalStyle.textColor = FlxColor.WHITE;
 
-    var halfSpamMult:FlxButton = new FlxButton(doubleSpamMult.x + doubleSpamMult.width + 20, doubleSpamMult.y, 'x0.5 SM', function() {
+    var halfSpamMult:PsychUIButton = new PsychUIButton(doubleSpamMult.x + doubleSpamMult.width + 20, doubleSpamMult.y, 'x0.5 SM', function() {
       stepperStackOffset.value /= 2;
     });
-    halfSpamMult.setGraphicSize(Std.int(halfSpamMult.width), Std.int(halfSpamMult.height));
-    halfSpamMult.color = FlxColor.RED;
-    halfSpamMult.label.color = FlxColor.WHITE;
+    halfSpamMult.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
+    halfSpamMult.normalStyle.textColor = FlxColor.WHITE;
 
-    stepperStackSideOffset = new FlxUINumericStepper(10, 140, 1, 0, -9999, 9999);
+    stepperStackSideOffset = new PsychUINumericStepper(10, 140, 1, 0, -9999, 9999);
     stepperStackSideOffset.name = 'stack_sideways';
     blockPressWhileTypingOnStepper.push(stepperStackSideOffset);
 
-    stepperShrinkAmount = new FlxUINumericStepper(10, stepperStackSideOffset.y + 30, 1, 1, 0, 8192, 4);
+    stepperShrinkAmount = new PsychUINumericStepper(10, stepperStackSideOffset.y + 30, 1, 1, 0, 8192, 4);
     stepperShrinkAmount.name = 'shrinker_amount';
     blockPressWhileTypingOnStepper.push(stepperShrinkAmount);
 
-    var doubleShrinker:FlxButton = new FlxButton(stepperShrinkAmount.x, stepperShrinkAmount.y + 20, 'x2 SH', function() {
+    var doubleShrinker:PsychUIButton = new PsychUIButton(stepperShrinkAmount.x, stepperShrinkAmount.y + 20, 'x2 SH', function() {
       stepperShrinkAmount.value *= 2;
     });
-    doubleShrinker.color = FlxColor.GREEN;
-    doubleShrinker.label.color = FlxColor.WHITE;
+    doubleShrinker.normalStyle.bgColor = FlxColor.GREEN;
+    doubleShrinker.normalStyle.textColor = FlxColor.WHITE;
 
-    var halfShrinker:FlxButton = new FlxButton(doubleShrinker.x + doubleShrinker.width + 20, doubleShrinker.y, 'x0.5 SH', function() {
+    var halfShrinker:PsychUIButton = new PsychUIButton(doubleShrinker.x + doubleShrinker.width + 20, doubleShrinker.y, 'x0.5 SH', function() {
       stepperShrinkAmount.value /= 2;
     });
-    halfShrinker.setGraphicSize(Std.int(halfShrinker.width), Std.int(halfShrinker.height));
-    halfShrinker.color = FlxColor.RED;
-    halfShrinker.label.color = FlxColor.WHITE;
+    halfShrinker.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
+    halfShrinker.normalStyle.textColor = FlxColor.WHITE;
 
-    var shrinkNotesButton:FlxButton = new FlxButton(10, doubleShrinker.y + 30, "Stretch Notes", function() {
+    var shrinkNotesButton:PsychUIButton = new PsychUIButton(10, doubleShrinker.y + 30, "Stretch Notes", function() {
       var minimumTime:Float = sectionStartTime();
       for (i in 0..._song.notes[curSec].sectionNotes.length)
       {
@@ -1817,26 +1978,26 @@ class ChartingState extends MusicBeatState
       updateGrid(false);
     });
 
-    var stepperShiftSteps:FlxUINumericStepper = new FlxUINumericStepper(10, shrinkNotesButton.y + 30, 1, 1, -8192, 8192, 4);
+    var stepperShiftSteps:PsychUINumericStepper = new PsychUINumericStepper(10, shrinkNotesButton.y + 30, 1, 1, -8192, 8192, 4);
     stepperShiftSteps.name = 'shifter_amount';
     blockPressWhileTypingOnStepper.push(stepperShiftSteps);
 
-    var shiftNotesButton:FlxButton = new FlxButton(10, stepperShiftSteps.y + 20, "Shift Notes", function() {
+    var shiftNotesButton:PsychUIButton = new PsychUIButton(10, stepperShiftSteps.y + 20, "Shift Notes", function() {
       for (i in 0..._song.notes[curSec].sectionNotes.length)
       {
         _song.notes[curSec].sectionNotes[i][0] += (stepperShiftSteps.value) * (15000 / secBPM(curSec));
       }
       updateGrid(false);
     });
-    shiftNotesButton.setGraphicSize(Std.int(shiftNotesButton.width), Std.int(shiftNotesButton.height));
+    shiftNotesButton.resize(Std.int(shiftNotesButton.width), Std.int(shiftNotesButton.height));
 
     // ok im adding way too many spamcharting features LOL
 
-    var stepperDuplicateAmount:FlxUINumericStepper = new FlxUINumericStepper(10, shiftNotesButton.y + 30, 1, 1, 0, 32, 4);
+    var stepperDuplicateAmount:PsychUINumericStepper = new PsychUINumericStepper(10, shiftNotesButton.y + 30, 1, 1, 0, 32, 4);
     stepperDuplicateAmount.name = 'duplicater_amount';
     blockPressWhileTypingOnStepper.push(stepperDuplicateAmount);
 
-    var dupeNotesButton:FlxButton = new FlxButton(10, stepperDuplicateAmount.y + 20, "Duplicate Notes", function() {
+    var dupeNotesButton:PsychUIButton = new PsychUIButton(10, stepperDuplicateAmount.y + 20, "Duplicate Notes", function() {
       var copiedNotes:Array<Dynamic> = [];
       for (i in 0..._song.notes[curSec].sectionNotes.length)
       {
@@ -1856,7 +2017,7 @@ class ChartingState extends MusicBeatState
       _song.notes[curSec].sectionNotes.length <= 30000 ? updateGrid(false) : changeSection(curSec +
         1); // if there's now more than 30,000 notes in the same section then uh.. change to the next section so you don't suffer a crash
     });
-    dupeNotesButton.setGraphicSize(Std.int(dupeNotesButton.width), Std.int(dupeNotesButton.height));
+    dupeNotesButton.resize(Std.int(dupeNotesButton.width), Std.int(dupeNotesButton.height));
 
     tab_group_stacking.add(check_stackActive);
     tab_group_stacking.add(stepperStackNum);
@@ -1881,20 +2042,17 @@ class ChartingState extends MusicBeatState
     tab_group_stacking.add(new FlxText(100, stepperShrinkAmount.y, 0, "Stretch Amount"));
     tab_group_stacking.add(new FlxText(100, stepperShiftSteps.y, 0, "Steps to Shift By"));
     tab_group_stacking.add(new FlxText(100, stepperDuplicateAmount.y, 0, "Amount of Duplicates"));
-
-    UI_box.addGroup(tab_group_stacking);
   }
 
-  var eventDropDown:FlxUIDropDownMenuCustom;
+  var eventDropDown:PsychUIDropDownMenu;
   var descText:FlxText;
   var selectedEventText:FlxText;
-  var event7DropDown:FlxUIDropDownMenuCustom;
-  var event7InputText:FlxUIInputText;
+  var event7DropDown:PsychUIDropDownMenu;
+  var event7InputText:PsychUIInputText;
 
   function addEventsUI():Void
   {
-    var tab_group_event = new FlxUI(null, UI_box);
-    tab_group_event.name = 'Events';
+    final tab_group_event = UI_box.getTab('Events').menu;
 
     #if LUA_ALLOWED
     var eventPushedMap:Map<String, Bool> = new Map<String, Bool>();
@@ -1941,8 +2099,8 @@ class ChartingState extends MusicBeatState
 
     var text:FlxText = new FlxText(20, 30, 0, "Event:");
     tab_group_event.add(text);
-    eventDropDown = new FlxUIDropDownMenuCustom(20, 50, FlxUIDropDownMenuCustom.makeStrIdLabelArray(leEvents, true), function(pressed:String) {
-      var selectedEvent:Int = Std.parseInt(pressed);
+    eventDropDown = new PsychUIDropDownMenu(20, 50, leEvents, function(id:Int, pressed:String) {
+      var selectedEvent:Int = id;
       descText.text = eventStuff[selectedEvent][1];
       if (curSelectedNote != null && eventStuff != null)
       {
@@ -1950,29 +2108,26 @@ class ChartingState extends MusicBeatState
         {
           curSelectedNote[1][curEventSelected][0] = eventStuff[selectedEvent][0];
         }
-        updateGrid(false);
+        updateGrid();
       }
     });
     blockPressWhileScrolling.push(eventDropDown);
 
     var text:FlxText = new FlxText(20, 90, 0, "Value 1:");
     tab_group_event.add(text);
-    value1InputText = new FlxUIInputText(20, 110, 100, "");
+    value1InputText = new PsychUIInputText(20, 110, 100, "");
     blockPressWhileTypingOn.push(value1InputText);
-    value1InputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
 
     var text:FlxText = new FlxText(20, 130, 0, "Value 2:");
     tab_group_event.add(text);
-    value2InputText = new FlxUIInputText(20, 150, 100, "");
+    value2InputText = new PsychUIInputText(20, 150, 100, "");
     blockPressWhileTypingOn.push(value2InputText);
-    value2InputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
 
     var pressing7Events:Array<String> = ['---', 'None', 'Game Over', 'Go to Song', 'Close Game', 'Play Video'];
 
-    event7DropDown = new FlxUIDropDownMenuCustom(160, 300, FlxUIDropDownMenuCustom.makeStrIdLabelArray(pressing7Events, true), function(pressed:String) {
+    event7DropDown = new PsychUIDropDownMenu(160, 300, pressing7Events, function(id:Int, pressed:String) {
       trace('event pressed 1');
-      var whatIsIt:Int = Std.parseInt(pressed);
-      var arraySelectedShit:String = pressing7Events[whatIsIt];
+      var arraySelectedShit:String = pressing7Events[id];
       _song.event7 = arraySelectedShit;
     });
     event7DropDown.selectedLabel = _song.event7;
@@ -1980,14 +2135,15 @@ class ChartingState extends MusicBeatState
     tab_group_event.add(text);
 
     // New event buttons
-    var removeButton:FlxButton = new FlxButton(eventDropDown.x + eventDropDown.width + 10, eventDropDown.y, '-', function() {
+    var removeButton:PsychUIButton = new PsychUIButton(eventDropDown.x + eventDropDown.width + 10, eventDropDown.y, '-', function() {
       if (curSelectedNote != null && curSelectedNote[2] == null) // Is event note
       {
         if (curSelectedNote[1].length < 2)
         {
           _song.events.remove(curSelectedNote);
           curSelectedNote = null;
-        } else
+        }
+        else
         {
           curSelectedNote[1].remove(curSelectedNote[1][curEventSelected]);
         }
@@ -2002,15 +2158,12 @@ class ChartingState extends MusicBeatState
         updateGrid();
       }
     });
-    removeButton.setGraphicSize(Std.int(removeButton.height), Std.int(removeButton.height));
-    removeButton.updateHitbox();
-    removeButton.color = FlxColor.RED;
-    removeButton.label.color = FlxColor.WHITE;
-    removeButton.label.size = 12;
-    setAllLabelsOffset(removeButton, -30, 0);
+    removeButton.resize(20, 20);
+    removeButton.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
+    removeButton.normalStyle.textColor = FlxColor.WHITE;
     tab_group_event.add(removeButton);
 
-    var addButton:FlxButton = new FlxButton(removeButton.x + removeButton.width + 10, removeButton.y, '+', function() {
+    var addButton:PsychUIButton = new PsychUIButton(removeButton.x + removeButton.width + 10, removeButton.y, '+', function() {
       if (curSelectedNote != null && curSelectedNote[2] == null) // Is event note
       {
         var eventsGroup:Array<Dynamic> = curSelectedNote[1];
@@ -2020,39 +2173,32 @@ class ChartingState extends MusicBeatState
         updateGrid();
       }
     });
-    addButton.setGraphicSize(Std.int(removeButton.width), Std.int(removeButton.height));
-    addButton.updateHitbox();
-    addButton.color = FlxColor.GREEN;
-    addButton.label.color = FlxColor.WHITE;
-    addButton.label.size = 12;
-    setAllLabelsOffset(addButton, -30, 0);
+    addButton.resize(Std.int(removeButton.width), Std.int(removeButton.height));
+    addButton.normalStyle.bgColor = FlxColor.GREEN;
+    addButton.normalStyle.textColor = FlxColor.WHITE;
+    addButton.text.size = 12;
     tab_group_event.add(addButton);
 
-    var moveLeftButton:FlxButton = new FlxButton(addButton.x + addButton.width + 20, addButton.y, '<', function() {
+    var moveLeftButton:PsychUIButton = new PsychUIButton(addButton.x + addButton.width + 20, addButton.y, '<', function() {
       changeEventSelected(-1);
     });
-    moveLeftButton.setGraphicSize(Std.int(addButton.width), Std.int(addButton.height));
-    moveLeftButton.updateHitbox();
-    moveLeftButton.label.size = 12;
-    setAllLabelsOffset(moveLeftButton, -30, 0);
+    moveLeftButton.resize(Std.int(addButton.width), Std.int(addButton.height));
+    moveLeftButton.text.size = 12;
     tab_group_event.add(moveLeftButton);
 
-    var moveRightButton:FlxButton = new FlxButton(moveLeftButton.x + moveLeftButton.width + 10, moveLeftButton.y, '>', function() {
+    var moveRightButton:PsychUIButton = new PsychUIButton(moveLeftButton.x + moveLeftButton.width + 10, moveLeftButton.y, '>', function() {
       changeEventSelected(1);
     });
-    moveRightButton.setGraphicSize(Std.int(moveLeftButton.width), Std.int(moveLeftButton.height));
-    moveRightButton.updateHitbox();
-    moveRightButton.label.size = 12;
-    setAllLabelsOffset(moveRightButton, -30, 0);
+    moveRightButton.resize(Std.int(moveLeftButton.width), Std.int(moveLeftButton.height));
+    moveRightButton.text.size = 12;
     tab_group_event.add(moveRightButton);
 
     selectedEventText = new FlxText(addButton.x - 100, addButton.y + addButton.height + 6, (moveRightButton.x - addButton.x) + 186, 'Selected Event: None');
     selectedEventText.alignment = CENTER;
     tab_group_event.add(selectedEventText);
 
-    event7InputText = new FlxUIInputText(160, event7DropDown.y + 40, 100, _song.event7Value);
+    event7InputText = new PsychUIInputText(160, event7DropDown.y + 40, 100, _song.event7Value);
     blockPressWhileTypingOn.push(event7InputText);
-    event7InputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
     blockPressWhileScrolling.push(event7DropDown);
 
     tab_group_event.add(event7DropDown);
@@ -2061,8 +2207,6 @@ class ChartingState extends MusicBeatState
     tab_group_event.add(value1InputText);
     tab_group_event.add(value2InputText);
     tab_group_event.add(eventDropDown);
-
-    UI_box.addGroup(tab_group_event);
   }
 
   function changeEventSelected(change:Int = 0)
@@ -2073,7 +2217,8 @@ class ChartingState extends MusicBeatState
       if (curEventSelected < 0) curEventSelected = Std.int(curSelectedNote[1].length) - 1;
       else if (curEventSelected >= curSelectedNote[1].length) curEventSelected = 0;
       selectedEventText.text = 'Selected Event: ' + (curEventSelected + 1) + ' / ' + curSelectedNote[1].length;
-    } else
+    }
+    else
     {
       curEventSelected = 0;
       selectedEventText.text = 'Selected Event: None';
@@ -2081,225 +2226,234 @@ class ChartingState extends MusicBeatState
     updateNoteUI();
   }
 
-  function setAllLabelsOffset(button:FlxButton, x:Float, y:Float)
+  function setAllLabelsOffset(button:PsychUIButton, x:Float, y:Float)
   {
-    for (point in button.labelOffsets)
+    if (button.text != null)
     {
-      point.set(x, y);
+      button.text.x = button.bg.x + x;
+      button.text.y = button.bg.y + y;
     }
   }
 
-  var metronome:FlxUICheckBox;
-  var mouseScrollingQuant:FlxUICheckBox;
-  var metronomeOffsetStepper:FlxUINumericStepper;
-  var disableAutoScrolling:FlxUICheckBox;
-  var lilBuddiesBox:FlxUICheckBox;
-  var saveUndoCheck:FlxUICheckBox;
-  var soundEffectsCheck:FlxUICheckBox;
-  var idleMusicCheck:FlxUICheckBox;
-  var instVolume:FlxUINumericStepper;
-  var voicesVolume:FlxUINumericStepper;
-  var voicesOppVolume:FlxUINumericStepper;
-  var hitsoundVolume:FlxUINumericStepper;
+  var metronome:PsychUICheckBox;
+  var metronomeStepper:PsychUINumericStepper;
+  var metronomeOffsetStepper:PsychUINumericStepper;
+  var mouseScrollingQuant:PsychUICheckBox;
+  var disableAutoScrolling:PsychUICheckBox;
+  var lilBuddiesBox:PsychUICheckBox;
+  var saveUndoCheck:PsychUICheckBox;
+  var soundEffectsCheck:PsychUICheckBox;
+  var idleMusicCheck:PsychUICheckBox;
+  var instVolume:PsychUINumericStepper;
+  var voicesVolume:PsychUINumericStepper;
+  var voicesOppVolume:PsychUINumericStepper;
+  var hitsoundVolume:PsychUINumericStepper;
 
   function addChartingUI()
   {
-    var tab_group_chart = new FlxUI(null, UI_box);
-    tab_group_chart.name = 'Charting';
+    final tab_group_chart = UI_box.getTab('Chart').menu;
 
     #if desktop
-    if (FlxG.save.data.chart_waveformInst == null) FlxG.save.data.chart_waveformInst = false;
-    if (FlxG.save.data.chart_waveformVoices == null) FlxG.save.data.chart_waveformVoices = false;
-    if (FlxG.save.data.chart_waveformOppVoices == null) FlxG.save.data.chart_waveformOppVoices = false;
+    if (chartEditorSave.data.waveformInst == null) chartEditorSave.data.waveformInst = false;
+    if (chartEditorSave.data.waveformVoices == null) chartEditorSave.data.waveformVoices = false;
+    if (chartEditorSave.data.waveformOppVoices == null) chartEditorSave.data.waveformOppVoices = false;
 
-    var waveformUseInstrumental:FlxUICheckBox = null;
-    var waveformUseVoices:FlxUICheckBox = null;
-    var waveformUseOppVoices:FlxUICheckBox = null;
+    var waveformUseInstrumental:PsychUICheckBox = null;
+    var waveformUseVoices:PsychUICheckBox = null;
+    var waveformUseOppVoices:PsychUICheckBox = null;
 
-    waveformUseInstrumental = new FlxUICheckBox(10, 90, null, null, "Waveform\n(Instrumental)", 85);
-    waveformUseInstrumental.checked = FlxG.save.data.chart_waveformInst;
-    waveformUseInstrumental.callback = function() {
+    waveformUseInstrumental = new PsychUICheckBox(10, 90, "Waveform\n(Instrumental)", 85);
+    waveformUseInstrumental.checked = chartEditorSave.data.waveformInst;
+    waveformUseInstrumental.onClick = function() {
       waveformUseVoices.checked = false;
       waveformUseOppVoices.checked = false;
-      FlxG.save.data.chart_waveformVoices = false;
-      FlxG.save.data.chart_waveformOppVoices = false;
-      FlxG.save.data.chart_waveformInst = waveformUseInstrumental.checked;
+      chartEditorSave.data.waveformVoices = false;
+      chartEditorSave.data.waveformOppVoices = false;
+      chartEditorSave.data.waveformInst = waveformUseInstrumental.checked;
       updateWaveform();
     };
 
-    waveformUseVoices = new FlxUICheckBox(waveformUseInstrumental.x + 100, waveformUseInstrumental.y, null, null, "Waveform\n(Main Vocals)", 85);
-    waveformUseVoices.checked = FlxG.save.data.chart_waveformVoices && !waveformUseInstrumental.checked;
-    waveformUseVoices.callback = function() {
+    waveformUseVoices = new PsychUICheckBox(waveformUseInstrumental.x + 100, waveformUseInstrumental.y, "Waveform\n(Main Vocals)", 85);
+    waveformUseVoices.checked = chartEditorSave.data.waveformVoices && !waveformUseInstrumental.checked;
+    waveformUseVoices.onClick = function() {
       waveformUseInstrumental.checked = false;
       waveformUseOppVoices.checked = false;
-      FlxG.save.data.chart_waveformInst = false;
-      FlxG.save.data.chart_waveformOppVoices = false;
-      FlxG.save.data.chart_waveformVoices = waveformUseVoices.checked;
+      chartEditorSave.data.waveformInst = false;
+      chartEditorSave.data.waveformOppVoices = false;
+      chartEditorSave.data.waveformVoices = waveformUseVoices.checked;
       updateWaveform();
     };
 
-    waveformUseOppVoices = new FlxUICheckBox(waveformUseInstrumental.x + 200, waveformUseInstrumental.y, null, null, "Waveform\n(Opp. Vocals)", 85);
-    waveformUseOppVoices.checked = FlxG.save.data.chart_waveformOppVoices && !waveformUseVoices.checked;
-    waveformUseOppVoices.callback = function() {
+    waveformUseOppVoices = new PsychUICheckBox(waveformUseInstrumental.x + 200, waveformUseInstrumental.y, "Waveform\n(Opp. Vocals)", 85);
+    waveformUseOppVoices.checked = chartEditorSave.data.waveformOppVoices && !waveformUseVoices.checked;
+    waveformUseOppVoices.onClick = function() {
       waveformUseInstrumental.checked = false;
       waveformUseVoices.checked = false;
-      FlxG.save.data.chart_waveformInst = false;
-      FlxG.save.data.chart_waveformVoices = false;
-      FlxG.save.data.chart_waveformOppVoices = waveformUseOppVoices.checked;
+      chartEditorSave.data.waveformInst = false;
+      chartEditorSave.data.waveformVoices = false;
+      chartEditorSave.data.waveformOppVoices = waveformUseOppVoices.checked;
       updateWaveform();
     };
     #end
 
-    check_mute_inst = new FlxUICheckBox(10, 280, null, null, "Mute Instrumental (in editor)", 100);
+    check_mute_inst = new PsychUICheckBox(10, 280, "Mute Instrumental (in editor)", 100);
     check_mute_inst.checked = false;
-    check_mute_inst.callback = function() {
+    check_mute_inst.onClick = function() {
       var vol:Float = instVolume.value;
       if (check_mute_inst.checked) vol = 0;
 
       FlxG.sound.music.volume = vol;
     };
-    mouseScrollingQuant = new FlxUICheckBox(10, 180, null, null, "Mouse Scrolling Quantization", 100);
-    if (FlxG.save.data.mouseScrollingQuant == null) FlxG.save.data.mouseScrollingQuant = false;
-    mouseScrollingQuant.checked = FlxG.save.data.mouseScrollingQuant;
-    mouseQuant = FlxG.save.data.mouseScrollingQuant;
+    mouseScrollingQuant = new PsychUICheckBox(10, 180, "Mouse Scrolling Quantization", 100);
+    if (chartEditorSave.data.mouseScrollingQuant == null) chartEditorSave.data.mouseScrollingQuant = false;
+    mouseScrollingQuant.checked = chartEditorSave.data.mouseScrollingQuant;
+    mouseQuant = chartEditorSave.data.mouseScrollingQuant;
 
-    mouseScrollingQuant.callback = function() {
-      FlxG.save.data.mouseScrollingQuant = mouseScrollingQuant.checked;
-      mouseQuant = FlxG.save.data.mouseScrollingQuant;
+    mouseScrollingQuant.onClick = function() {
+      chartEditorSave.data.mouseScrollingQuant = mouseScrollingQuant.checked;
+      mouseQuant = chartEditorSave.data.mouseScrollingQuant;
     };
 
-    lilBuddiesBox = new FlxUICheckBox(mouseScrollingQuant.x + 150, mouseScrollingQuant.y, null, null, "Lil' Buddies", 100);
-    if (FlxG.save.data.lilBuddies == null) FlxG.save.data.lilBuddies = false;
-    lilBuddiesBox.checked = FlxG.save.data.lilBuddies;
-    lilBuddiesBox.callback = function() {
-      FlxG.save.data.lilBuddies = lilBuddiesBox.checked;
-      lilBf.visible = lilBuddiesBox.checked;
-      lilOpp.visible = lilBuddiesBox.checked;
+    lilBuddiesBox = new PsychUICheckBox(mouseScrollingQuant.x + 150, mouseScrollingQuant.y, "Lil' Buddies", 100);
+    if (chartEditorSave.data.lilBuddies == null) chartEditorSave.data.lilBuddies = false;
+    lilBuddiesBox.checked = chartEditorSave.data.lilBuddies;
+    lilBuddiesBox.onClick = function() {
+      chartEditorSave.data.lilBuddies = lilBuddiesBox.checked;
+      lilBf.visible = lilBf.active = lilOpp.visible = lilOpp.active = lilBuddiesBox.checked;
       lilStage.visible = lilBuddiesBox.checked;
     };
 
-    saveUndoCheck = new FlxUICheckBox(mouseScrollingQuant.x + 150, mouseScrollingQuant.y + 25, null, null, "Save Undos", 100);
-    if (FlxG.save.data.allowUndo == null) FlxG.save.data.allowUndo = true;
-    saveUndoCheck.checked = FlxG.save.data.allowUndo;
-    saveUndoCheck.callback = function() {
-      FlxG.save.data.allowUndo = saveUndoCheck.checked;
+    saveUndoCheck = new PsychUICheckBox(mouseScrollingQuant.x + 150, mouseScrollingQuant.y + 25, "Save Undos", 100);
+    if (chartEditorSave.data.allowUndo == null) chartEditorSave.data.allowUndo = true;
+    saveUndoCheck.checked = chartEditorSave.data.allowUndo;
+    saveUndoCheck.onClick = function() {
+      chartEditorSave.data.allowUndo = saveUndoCheck.checked;
     };
 
-    check_vortex = new FlxUICheckBox(10, 140, null, null, "Vortex Editor (BETA)", 100);
-    if (FlxG.save.data.chart_vortex == null) FlxG.save.data.chart_vortex = false;
-    check_vortex.checked = FlxG.save.data.chart_vortex;
+    check_vortex = new PsychUICheckBox(10, 150, "Vortex Editor (BETA)", 100);
+    if (chartEditorSave.data.vortex == null) chartEditorSave.data.vortex = false;
+    check_vortex.checked = chartEditorSave.data.vortex;
 
-    check_vortex.callback = function() {
-      FlxG.save.data.chart_vortex = check_vortex.checked;
-      vortex = FlxG.save.data.chart_vortex;
+    check_vortex.onClick = function() {
+      chartEditorSave.data.vortex = check_vortex.checked;
+      vortex = chartEditorSave.data.vortex;
       reloadGridLayer();
     };
 
-    check_showGrid = new FlxUICheckBox(10, 205, null, null, "Show Grid", 100);
-    if (FlxG.save.data.showGrid == null) FlxG.save.data.showGrid = false;
-    check_showGrid.checked = FlxG.save.data.showGrid;
+    check_showGrid = new PsychUICheckBox(10, 205, "Show Grid", 100);
+    if (chartEditorSave.data.showGrid == null) chartEditorSave.data.showGrid = false;
+    check_showGrid.checked = chartEditorSave.data.showGrid;
 
-    check_showGrid.callback = function() {
-      FlxG.save.data.showGrid = check_showGrid.checked;
-      showTheGrid = FlxG.save.data.showGrid;
+    check_showGrid.onClick = function() {
+      chartEditorSave.data.showGrid = check_showGrid.checked;
+      showTheGrid = chartEditorSave.data.showGrid;
       reloadGridLayer();
     };
 
-    check_warnings = new FlxUICheckBox(10, 120, null, null, "Ignore Progress Warnings", 100);
-    if (FlxG.save.data.ignoreWarnings == null) FlxG.save.data.ignoreWarnings = false;
-    check_warnings.checked = FlxG.save.data.ignoreWarnings;
+    check_warnings = new PsychUICheckBox(10, 120, "Ignore Progress Warnings", 100);
+    if (chartEditorSave.data.ignoreWarnings == null) chartEditorSave.data.ignoreWarnings = false;
+    check_warnings.checked = chartEditorSave.data.ignoreWarnings;
 
-    check_warnings.callback = function() {
-      FlxG.save.data.ignoreWarnings = check_warnings.checked;
-      ignoreWarnings = FlxG.save.data.ignoreWarnings;
+    check_warnings.onClick = function() {
+      chartEditorSave.data.ignoreWarnings = check_warnings.checked;
+      ignoreWarnings = chartEditorSave.data.ignoreWarnings;
     };
 
-    check_mute_vocals = new FlxUICheckBox(check_mute_inst.x, check_mute_inst.y + 30, null, null, "Mute Main Vocals (in editor)", 100);
+    check_mute_vocals = new PsychUICheckBox(check_mute_inst.x, check_mute_inst.y + 30, "Mute Main Vocals (in editor)", 100);
     check_mute_vocals.checked = false;
-    check_mute_vocals.callback = function() {
+    check_mute_vocals.onClick = function() {
       var vol:Float = voicesVolume.value;
       if (check_mute_vocals.checked) vol = 0;
 
       if (vocals != null) vocals.volume = vol;
     };
-    check_mute_vocals_opponent = new FlxUICheckBox(check_mute_vocals.x + 120, check_mute_vocals.y, null, null, "Mute Opp. Vocals (in editor)", 100);
+    check_mute_vocals_opponent = new PsychUICheckBox(check_mute_vocals.x + 120, check_mute_vocals.y, "Mute Opp. Vocals (in editor)", 100);
     check_mute_vocals_opponent.checked = false;
-    check_mute_vocals_opponent.callback = function() {
+    check_mute_vocals_opponent.onClick = function() {
       var vol:Float = voicesOppVolume.value;
       if (check_mute_vocals_opponent.checked) vol = 0;
 
       if (opponentVocals != null) opponentVocals.volume = vol;
     };
 
-    playSoundBf = new FlxUICheckBox(check_mute_inst.x, check_mute_vocals.y + 30, null, null, 'Play Sound (Boyfriend notes)', 100, function() {
-      FlxG.save.data.chart_playSoundBf = playSoundBf.checked;
+    playSoundBf = new PsychUICheckBox(check_mute_inst.x, check_mute_vocals.y + 30, 'Play Sound (Boyfriend notes)', 100, function() {
+      chartEditorSave.data.playSoundBf = playSoundBf.checked;
     });
-    if (FlxG.save.data.chart_playSoundBf == null) FlxG.save.data.chart_playSoundBf = false;
-    playSoundBf.checked = FlxG.save.data.chart_playSoundBf;
+    if (chartEditorSave.data.playSoundBf == null) chartEditorSave.data.playSoundBf = false;
+    playSoundBf.checked = chartEditorSave.data.playSoundBf;
 
-    playSoundDad = new FlxUICheckBox(check_mute_inst.x + 120, playSoundBf.y, null, null, 'Play Sound (Opponent notes)', 100, function() {
-      FlxG.save.data.chart_playSoundDad = playSoundDad.checked;
+    playSoundDad = new PsychUICheckBox(check_mute_inst.x + 120, playSoundBf.y, 'Play Sound (Opponent notes)', 100, function() {
+      chartEditorSave.data.playSoundDad = playSoundDad.checked;
     });
-    if (FlxG.save.data.chart_playSoundDad == null) FlxG.save.data.chart_playSoundDad = false;
-    playSoundDad.checked = FlxG.save.data.chart_playSoundDad;
+    if (chartEditorSave.data.playSoundDad == null) chartEditorSave.data.playSoundDad = false;
+    playSoundDad.checked = chartEditorSave.data.playSoundDad;
 
-    metronome = new FlxUICheckBox(10, 15, null, null, "Metronome Enabled", 100, function() {
-      FlxG.save.data.chart_metronome = metronome.checked;
+    metronome = new PsychUICheckBox(10, 15, "Metronome Enabled", 100, function() {
+      chartEditorSave.data.metronome = metronome.checked;
     });
-    if (FlxG.save.data.chart_metronome == null) FlxG.save.data.chart_metronome = false;
-    metronome.checked = FlxG.save.data.chart_metronome;
+    if (chartEditorSave.data.metronome == null) chartEditorSave.data.metronome = false;
+    metronome.checked = chartEditorSave.data.metronome;
 
-    metronomeOffsetStepper = new FlxUINumericStepper(15, 55, 25, 0, 0, 1000, 1);
+    metronomeOffsetStepper = new PsychUINumericStepper(15, 55, 25, 0, 0, 1000, 1);
     blockPressWhileTypingOnStepper.push(metronomeOffsetStepper);
 
-    disableAutoScrolling = new FlxUICheckBox(metronome.x + 120, metronome.y, null, null, "Disable Autoscroll (Not Recommended)", 120, function() {
-      FlxG.save.data.chart_noAutoScroll = disableAutoScrolling.checked;
+    disableAutoScrolling = new PsychUICheckBox(metronome.x + 120, metronome.y, "Disable Autoscroll (Not Recommended)", 120, function() {
+      chartEditorSave.data.noAutoScroll = disableAutoScrolling.checked;
     });
-    if (FlxG.save.data.chart_noAutoScroll == null) FlxG.save.data.chart_noAutoScroll = false;
-    disableAutoScrolling.checked = FlxG.save.data.chart_noAutoScroll;
+    if (chartEditorSave.data.noAutoScroll == null) chartEditorSave.data.noAutoScroll = false;
+    disableAutoScrolling.checked = chartEditorSave.data.noAutoScroll;
 
-    instVolume = new FlxUINumericStepper(metronomeOffsetStepper.x, 250, 0.1, 1, 0, 1, 1);
+    instVolume = new PsychUINumericStepper(metronomeOffsetStepper.x, 250, 0.1, 1, 0, 1, 1);
     instVolume.value = FlxG.sound.music.volume;
     instVolume.name = 'inst_volume';
     blockPressWhileTypingOnStepper.push(instVolume);
 
-    voicesVolume = new FlxUINumericStepper(instVolume.x + 100, instVolume.y, 0.1, 1, 0, 1, 1);
+    voicesVolume = new PsychUINumericStepper(instVolume.x + 100, instVolume.y, 0.1, 1, 0, 1, 1);
     voicesVolume.value = vocals.volume;
     voicesVolume.name = 'voices_volume';
     blockPressWhileTypingOnStepper.push(voicesVolume);
 
-    voicesOppVolume = new FlxUINumericStepper(instVolume.x + 200, instVolume.y, 0.1, 1, 0, 1, 1);
-    voicesOppVolume.value = vocals.volume;
+    voicesOppVolume = new PsychUINumericStepper(instVolume.x + 200, instVolume.y, 0.1, 1, 0, 1, 1);
+    voicesOppVolume.value = opponentVocals != null ? opponentVocals.volume : 1;
     voicesOppVolume.name = 'voices_opp_volume';
     blockPressWhileTypingOnStepper.push(voicesOppVolume);
 
-    if (FlxG.save.data.chart_hitsoundVolume == null) FlxG.save.data.chart_hitsoundVolume = 1;
+    if (chartEditorSave.data.hitsoundVolume == null) chartEditorSave.data.hitsoundVolume = 1;
 
-    hitsoundVol = FlxG.save.data.chart_hitsoundVolume;
+    hitsoundVol = chartEditorSave.data.hitsoundVolume;
 
-    hitsoundVolume = new FlxUINumericStepper(voicesVolume.x + 100, voicesVolume.y + 30, 0.1, hitsoundVol, 0, 1, 1);
+    hitsoundVolume = new PsychUINumericStepper(voicesVolume.x + 100, voicesVolume.y + 30, 0.1, hitsoundVol, 0, 1, 1);
     hitsoundVolume.name = 'hitsound_volume';
     blockPressWhileTypingOnStepper.push(hitsoundVolume);
 
-    #if !html5
-    sliderRate = new FlxUISlider(this, 'playbackSpeed', 120, 120, 0.25, 4, 150, null, 5, FlxColor.WHITE, FlxColor.BLACK);
-    sliderRate.nameLabel.text = 'Playback Rate';
+    #if FLX_PITCH
+    sliderRate = new PsychUISlider(120, 120, function(v:Float) {
+      playbackSpeed = v;
+    }, 1, 0.25, 4, 150);
+    for (i in [
+      sliderRate.labelText,
+      sliderRate.minText,
+      sliderRate.maxText,
+      sliderRate.valueText
+    ])
+      i.setFormat(Paths.font("vcr.ttf"), 13, FlxColor.WHITE);
+    sliderRate.label = 'Playback Rate';
     tab_group_chart.add(sliderRate);
     #end
 
-    soundEffectsCheck = new FlxUICheckBox(metronomeOffsetStepper.x + 90, metronomeOffsetStepper.y, null, null, "Sound Effects", 100);
-    if (FlxG.save.data.soundEffects == null) FlxG.save.data.soundEffects = true;
-    soundEffectsCheck.checked = FlxG.save.data.soundEffects;
-    soundEffectsCheck.callback = function() {
-      FlxG.save.data.soundEffects = soundEffectsCheck.checked;
+    soundEffectsCheck = new PsychUICheckBox(metronomeOffsetStepper.x + 90, metronomeOffsetStepper.y, "Sound Effects", 100);
+    if (chartEditorSave.data.soundEffects == null) chartEditorSave.data.soundEffects = true;
+    soundEffectsCheck.checked = chartEditorSave.data.soundEffects;
+    soundEffectsCheck.onClick = function() {
+      chartEditorSave.data.soundEffects = soundEffectsCheck.checked;
     };
 
-    idleMusicCheck = new FlxUICheckBox(metronomeOffsetStepper.x + 90, metronomeOffsetStepper.y - 20, null, null, "Idle Music", 100);
-    if (FlxG.save.data.idleMusicAllowed == null) FlxG.save.data.idleMusicAllowed = true;
-    idleMusicCheck.checked = FlxG.save.data.idleMusicAllowed;
-    idleMusicCheck.callback = function() {
-      FlxG.save.data.idleMusicAllowed = idleMusicCheck.checked;
-      idleMusicAllow = FlxG.save.data.idleMusicAllowed;
+    idleMusicCheck = new PsychUICheckBox(metronomeOffsetStepper.x + 90, metronomeOffsetStepper.y - 20, "Idle Music", 100);
+    if (chartEditorSave.data.idleMusicAllowed == null) chartEditorSave.data.idleMusicAllowed = false;
+    idleMusicCheck.checked = chartEditorSave.data.idleMusicAllowed;
+    idleMusicCheck.onClick = function() {
+      chartEditorSave.data.idleMusicAllowed = idleMusicCheck.checked;
+      idleMusicAllow = chartEditorSave.data.idleMusicAllowed;
       if (!FlxG.sound.music.playing)
       {
         if (idleMusicAllow)
@@ -2307,18 +2461,18 @@ class ChartingState extends MusicBeatState
           if (!idleMusic.musicPaused) idleMusic.playMusic();
           else
             idleMusic.unpauseMusic(0.3);
-        } else
+        }
+        else
           idleMusic.pauseMusic();
       }
     };
-    tab_group_chart.add(new FlxText(metronomeOffsetStepper.x, metronomeOffsetStepper.y - 15, 0, 'Offset (ms):'));
-    tab_group_chart.add(new FlxText(instVolume.x, instVolume.y - 15, 0, 'Inst Volume'));
-    tab_group_chart.add(new FlxText(voicesVolume.x, voicesVolume.y - 15, 0, 'Main Vocals'));
-    tab_group_chart.add(new FlxText(voicesOppVolume.x, voicesOppVolume.y - 15, 0, 'Opp. Vocals'));
-    tab_group_chart.add(new FlxText(hitsoundVolume.x, hitsoundVolume.y - 15, 0, 'Hitsound Volume'));
+    final metronomeO:FlxText = new FlxText(metronomeOffsetStepper.x, metronomeOffsetStepper.y - 15, 0, 'Offset (ms):');
+    metronomeO.setFormat(Paths.font("vcr.ttf"), 12, FlxColor.WHITE);
+
+    tab_group_chart.add(metronomeO);
     tab_group_chart.add(metronome);
-    tab_group_chart.add(disableAutoScrolling);
     tab_group_chart.add(metronomeOffsetStepper);
+    tab_group_chart.add(disableAutoScrolling);
     #if desktop
     tab_group_chart.add(waveformUseInstrumental);
     tab_group_chart.add(waveformUseVoices);
@@ -2341,7 +2495,11 @@ class ChartingState extends MusicBeatState
     tab_group_chart.add(check_showGrid);
     tab_group_chart.add(playSoundBf);
     tab_group_chart.add(playSoundDad);
-    UI_box.addGroup(tab_group_chart);
+
+    tab_group_chart.add(new FlxText(instVolume.x, instVolume.y - 15, 0, 'Inst Volume'));
+    tab_group_chart.add(new FlxText(voicesVolume.x, voicesVolume.y - 15, 0, 'Main Vocals'));
+    tab_group_chart.add(new FlxText(voicesOppVolume.x, voicesOppVolume.y - 15, 0, 'Opp. Vocals'));
+    tab_group_chart.add(new FlxText(hitsoundVolume.x, hitsoundVolume.y - 15, 0, 'Hitsound Volume'));
   }
 
   function pauseVocals()
@@ -2419,7 +2577,7 @@ class ChartingState extends MusicBeatState
     };
     Conductor.songPosition = sectionStartTime();
     FlxG.sound.music.time = Conductor.songPosition;
-    if (songSlider != null) songSlider.maxValue = FlxG.sound.music.length;
+    if (songSlider != null && !songSlider.movingHandle && FlxG.sound.music != null) songSlider.value = FlxG.sound.music.time;
   }
 
   function generateSong(?diff:String = '')
@@ -2450,156 +2608,7 @@ class ChartingState extends MusicBeatState
     };
   }
 
-  override function getEvent(id:String, sender:Dynamic, data:Dynamic, ?params:Array<Dynamic>)
-  {
-    if (id == FlxUICheckBox.CLICK_EVENT)
-    {
-      var check:FlxUICheckBox = cast sender;
-      var label = check.getLabel().text;
-      switch (label)
-      {
-        case 'Must hit section':
-          _song.notes[curSec].mustHitSection = check.checked;
-
-          // one cool optimization for this: we can just swap every note's mustPress!
-          for (note in curRenderedNotes.members)
-          {
-            if (note == null) continue;
-            note.mustPress = !note.mustPress;
-          }
-
-          //however for the next section, we need to swap their positions accordingly!
-          if (curSec + 1 < _song.notes.length)
-          {
-            final nextSection = _song.notes[curSec + 1];
-            final differentSections:Bool = _song.notes[curSec].mustHitSection != nextSection.mustHitSection;
-
-            for (note in nextRenderedNotes.members)
-            {
-              if (note == null || note.noteData < 0) continue;
-
-              var daNoteInfo:Int = note.noteData;
-              if (note.mustPress != nextSection.mustHitSection)
-                daNoteInfo += 4;
-
-              note.x = (daNoteInfo + 1) * GRID_SIZE;
-
-              if (differentSections)
-                note.x += (daNoteInfo > 3 ? -4 : 4) * GRID_SIZE;
-
-              //Since we're only moving the notes, the sustain can be moved without having to rebuild it.
-              final sustain = susMap.get(note);
-              if (sustain != null)
-                sustain.x = note.x + (GRID_SIZE * 0.5) - 4;
-            }
-          }
-          updateHeads();
-
-        case 'GF section':
-          _song.notes[curSec].gfSection = check.checked;
-
-          // updateGrid(); No need to update the grid if there's literally nothing to change
-          updateHeads();
-
-        case 'Change BPM':
-          applyBPMEdit(() -> _song.notes[curSec].changeBPM = check.checked);
-          FlxG.log.add('changed bpm shit');
-        case "Alt Animation":
-          _song.notes[curSec].altAnim = check.checked;
-        case "Cross Fade":
-					_song.notes[curSec].crossFade = check.checked;
-      }
-    } else if (id == FlxUINumericStepper.CHANGE_EVENT && (sender is FlxUINumericStepper))
-    {
-      var nums:FlxUINumericStepper = cast sender;
-      var wname = nums.name;
-      switch (wname)
-      {
-        case 'section_beats':
-          _song.notes[curSec].sectionBeats = nums.value;
-          invalidateSectionTimes();
-          reloadGridLayer();
-
-        case 'song_speed':
-          _song.speed = nums.value;
-
-        case 'song_bpm':
-          if (nums.value > 0) applyBPMEdit(() -> _song.bpm = nums.value);
-
-        case 'note_susLength':
-          if (curSelectedNote != null && curSelectedNote[2] != null)
-          {
-            var noteStepCrochet:Float = 15000 / secBPM(getSectionAtTime(curSelectedNote[0]));
-            curSelectedNote[2] = stepperSusLength.value * noteStepCrochet;
-            refreshSelectedSustain();
-          }
-
-        case 'section_bpm':
-          if (nums.value > 0) applyBPMEdit(() -> _song.notes[curSec].bpm = nums.value);
-
-        case 'inst_volume':
-          FlxG.sound.music.volume = nums.value;
-          if (check_mute_inst.checked) FlxG.sound.music.volume = 0;
-
-        case 'voices_volume':
-          vocals.volume = nums.value;
-          if (check_mute_vocals.checked) vocals.volume = 0;
-
-        case 'voices_opp_volume':
-          opponentVocals.volume = nums.value;
-          if (check_mute_vocals_opponent.checked) opponentVocals.volume = 0;
-
-        case 'hitsound_volume':
-          FlxG.save.data.chart_hitsoundVolume = nums.value;
-      }
-    } else if (id == FlxUIInputText.CHANGE_EVENT && (sender is FlxUIInputText))
-    {
-      if (sender == noteSplashesInputText)
-      {
-        _song.splashSkin = noteSplashesInputText.text;
-      } else if (sender == gameOverCharacterInputText)
-      {
-        _song.gameOverChar = gameOverCharacterInputText.text;
-      } else if (sender == gameOverSoundInputText)
-      {
-        _song.gameOverSound = gameOverSoundInputText.text;
-      } else if (sender == gameOverLoopInputText)
-      {
-        _song.gameOverLoop = gameOverLoopInputText.text;
-      } else if (sender == gameOverEndInputText)
-      {
-        _song.gameOverEnd = gameOverEndInputText.text;
-      } else if (curSelectedNote != null)
-      {
-        if (sender == value1InputText)
-        {
-          if (curSelectedNote[1][curEventSelected] != null)
-          {
-            curSelectedNote[1][curEventSelected][1] = value1InputText.text;
-            updateGrid(false, true);
-          }
-        } else if (sender == value2InputText)
-        {
-          if (curSelectedNote[1][curEventSelected] != null)
-          {
-            curSelectedNote[1][curEventSelected][2] = value2InputText.text;
-            updateGrid(false, true);
-          }
-        }
-      }
-    } else if (id == FlxUISlider.CHANGE_EVENT && (sender is FlxUISlider))
-    {
-      switch (sender)
-      {
-        case 'playbackSpeed':
-          playbackSpeed = Std.int(sliderRate.value);
-      }
-    }
-
-    // FlxG.log.add(id + " WEED " + sender + " WEED " + data + " WEED " + params);
-  }
-
-  //Helpers for the section time functions.
+  // Helpers for the section time functions.
   var sectionStarts:Array<Float> = null;
   var sectionBPMs:Array<Float> = null;
 
@@ -2621,29 +2630,30 @@ class ChartingState extends MusicBeatState
       {
         if (section.changeBPM && section.bpm > 0) daBPM = section.bpm;
         sectionStarts.push(sectionStarts[i] + getSectionBeats(i) * (60000 / daBPM));
-      } else
+      }
+      else
         sectionStarts.push(sectionStarts[i]);
       sectionBPMs.push(daBPM);
     }
   }
 
   /**
-    * Converts a time in one section to the same position in another one.
-    * Keeps the same offset from the start of the section, but rescales it to the destination's BPM.
-    * Used for copying notes and events between sections with different BPMs.
-    * Sustain lengths aren't touched, so multiply them by secBPM(srcSec) / secBPM(dstSec) yourself.
-    * @param t The time (in ms) to convert, which should be inside srcSec.
-    * @param srcSec The section the time currently belongs to.
-    * @param dstSec The section to move the time to.
-    */
+   * Converts a time in one section to the same position in another one.
+   * Keeps the same offset from the start of the section, but rescales it to the destination's BPM.
+   * Used for copying notes and events between sections with different BPMs.
+   * Sustain lengths aren't touched, so multiply them by secBPM(srcSec) / secBPM(dstSec) yourself.
+   * @param t The time (in ms) to convert, which should be inside srcSec.
+   * @param srcSec The section the time currently belongs to.
+   * @param dstSec The section to move the time to.
+   */
   function remapTime(t:Float, srcSec:Int, dstSec:Int):Float
     return secStartAbs(dstSec) + (t - secStartAbs(srcSec)) * (secBPM(srcSec) / secBPM(dstSec));
 
   /**
-    * Gets the start time of a certain section.
-    * Works like sectionStartTime, but is absolute and doesn't depend on what section you're in.
-    * @param sec The section to get the start time from.
-    */
+   * Gets the start time of a certain section.
+   * Works like sectionStartTime, but is absolute and doesn't depend on what section you're in.
+   * @param sec The section to get the start time from.
+   */
   function secStartAbs(sec:Int):Float
   {
     if (sectionStarts == null) rebuildSectionTimes();
@@ -2652,10 +2662,10 @@ class ChartingState extends MusicBeatState
   }
 
   /**
-    * Gets the BPM at a specific section.
-    * A section's own bpm change applies to that section itself
-    * @param sec The section to get the BPM from.
-    */
+   * Gets the BPM at a specific section.
+   * A section's own bpm change applies to that section itself
+   * @param sec The section to get the BPM from.
+   */
   function secBPM(sec:Int):Float
   {
     if (sectionBPMs == null) rebuildSectionTimes();
@@ -2664,10 +2674,10 @@ class ChartingState extends MusicBeatState
   }
 
   /**
-    * Gets the section that a certain song time falls inside of, taking BPM changes and section lengths into account.
-    * If it goes past the end of the last section, the last section is returned.
-    * @param time The song time (in ms) to look up, e.g. FlxG.sound.music.time.
-    */
+   * Gets the section that a certain song time falls inside of, taking BPM changes and section lengths into account.
+   * If it goes past the end of the last section, the last section is returned.
+   * @param time The song time (in ms) to look up, e.g. FlxG.sound.music.time.
+   */
   function getSectionAtTime(time:Float):Int
   {
     if (sectionStarts == null) rebuildSectionTimes();
@@ -2770,7 +2780,8 @@ class ChartingState extends MusicBeatState
       if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.unpauseMusic(2);
       FlxG.sound.music.pause();
       FlxG.sound.music.time = 0;
-    } else if (FlxG.sound.music.time > FlxG.sound.music.length)
+    }
+    else if (FlxG.sound.music.time > FlxG.sound.music.length)
     {
       if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.unpauseMusic(2);
       FlxG.sound.music.pause();
@@ -2790,18 +2801,24 @@ class ChartingState extends MusicBeatState
     _song.songCreditBarPath = creditPathInputText.text;
 
     _song.windowName = winNameInputText.text;
+    _song.splashSkin = noteSplashesInputText.text;
+    _song.gameOverChar = gameOverCharacterInputText.text.length > 0 ? gameOverCharacterInputText.text : null;
+    _song.gameOverSound = gameOverSoundInputText.text.length > 0 ? gameOverSoundInputText.text : null;
+    _song.gameOverLoop = gameOverLoopInputText.text.length > 0 ? gameOverLoopInputText.text : null;
+    _song.gameOverEnd = gameOverEndInputText.text.length > 0 ? gameOverEndInputText.text : null;
 
     if (event7InputText.text == null || event7InputText.text == '')
     {
       _song.event7Value = null;
-    } else
+    }
+    else
     {
       _song.event7Value = event7InputText.text;
     }
 
-    copyMultiSectButton.text = "Copy from the last " + Std.int(CopyLastSectionCount.value) + " to the next " + Std.int(CopyFutureSectionCount.value)
+    copyMultiSectButton.label = "Copy from the last " + Std.int(CopyLastSectionCount.value) + " to the next " + Std.int(CopyFutureSectionCount.value)
       + " sections, " + Std.int(CopyLoopCount.value) + " times";
-    deleteSections.text = "Delete sections " + Std.int(deleteSecStart.value) + " to " + Std.int(deleteSecEnd.value);
+    deleteSections.label = "Delete sections " + Std.int(deleteSecStart.value) + " to " + Std.int(deleteSecEnd.value);
 
     strumLineUpdateY();
     for (i in 0...8)
@@ -2821,7 +2838,8 @@ class ChartingState extends MusicBeatState
         }
 
         changeSection(curSec + 1, false);
-      } else if (strumLine.y < -10)
+      }
+      else if (strumLine.y < -10)
       {
         changeSection(curSec - 1, false);
       }
@@ -2854,7 +2872,8 @@ class ChartingState extends MusicBeatState
       if (selectionNote.animation.curAnim == null) selectionNote.playAnim('static' + selectionNote.noteData, false);
       else if (!selectionNote.animation.curAnim.name.endsWith(Std.string(selectionNote.noteData))) selectionNote.playAnim('static' + selectionNote.noteData,
         false);
-    } else
+    }
+    else
     {
       selectionNote.visible = false;
     }
@@ -2872,6 +2891,7 @@ class ChartingState extends MusicBeatState
         {
           if (soundEffectsCheck.checked) FlxG.sound.play(Paths.sound('selectNote'), 0.7);
         }
+        var toDelete:Array<Note> = [];
         curRenderedNotes.forEachAlive(function(note:Note) {
           if (FlxG.mouse.overlaps(note))
           {
@@ -2879,7 +2899,8 @@ class ChartingState extends MusicBeatState
             {
               deselectNote();
               selectNote(note);
-            } else if (FlxG.keys.pressed.ALT)
+            }
+            else if (FlxG.keys.pressed.ALT)
             {
               if (note.noteData < 0) return; // Ignore events
 
@@ -2907,11 +2928,13 @@ class ChartingState extends MusicBeatState
             {
               selectionNote.playAnim('pressed' + selectionNote.noteData, true);
               // trace('tryin to delete note...');
-              deleteNote(note);
+              toDelete.push(note);
             }
           }
         });
-      } else
+        for (note in toDelete) deleteNote(note);
+      }
+      else
       {
         if (FlxG.mouse.x > gridBG.x
           && FlxG.mouse.x < gridBG.x + gridBG.width
@@ -2920,7 +2943,7 @@ class ChartingState extends MusicBeatState
         {
           deselectNote();
           saveUndo(_song);
-          FlxG.log.add('added note');
+          // FlxG.log.add('added note');
           addNote();
           if (check_stackActive.checked && curSelectedNote[1] > -1)
           {
@@ -2944,53 +2967,22 @@ class ChartingState extends MusicBeatState
           if (soundEffectsCheck.checked) FlxG.sound.play(Paths.sound('addedNote'), 0.7);
 
           updateNoteUI();
-        } else if (soundEffectsCheck.checked) FlxG.sound.play(Paths.sound('click'));
+        }
+        else if (soundEffectsCheck.checked) FlxG.sound.play(Paths.sound('click'));
       }
     }
 
     var blockInput:Bool = false;
-    for (inputText in blockPressWhileTypingOn)
-    {
-      if (inputText.hasFocus)
-      {
-        FlxG.sound.muteKeys = [];
-        FlxG.sound.volumeDownKeys = [];
-        FlxG.sound.volumeUpKeys = [];
-        blockInput = true;
-        break;
-      }
-    }
+    if (PsychUIInputText.focusOn != null) blockInput = true;
+    else
+      blockInput = false;
 
-    if (!blockInput)
+    if (PsychUIInputText.focusOn == null) // If not typing anything
     {
-      for (stepper in blockPressWhileTypingOnStepper)
+      if (FlxG.keys.justPressed.F1)
       {
-        @:privateAccess
-        var leText:Dynamic = stepper.text_field;
-        var leText:FlxUIInputText = leText;
-        if (leText.hasFocus)
-        {
-          FlxG.sound.muteKeys = [];
-          FlxG.sound.volumeDownKeys = [];
-          FlxG.sound.volumeUpKeys = [];
-          blockInput = true;
-          break;
-        }
-      }
-    }
-
-    if (!blockInput)
-    {
-      FlxG.sound.muteKeys = TitleState.muteKeys;
-      FlxG.sound.volumeDownKeys = TitleState.volumeDownKeys;
-      FlxG.sound.volumeUpKeys = TitleState.volumeUpKeys;
-      for (dropDownMenu in blockPressWhileScrolling)
-      {
-        if (dropDownMenu.dropPanel.visible)
-        {
-          blockInput = true;
-          break;
-        }
+        final vis:Bool = !fullTipText.visible;
+        tipBg.visible = tipBg.active = fullTipText.visible = fullTipText.active = vis;
       }
     }
 
@@ -3049,13 +3041,13 @@ class ChartingState extends MusicBeatState
           FlxG.mouse.visible = false;
           if (idleMusic != null && idleMusic.music != null) idleMusic.destroy();
           return;
-        } else
-          openSubState(new Prompt('WARNING! This action will clear unsaved progress.\n\nProceed?', 0,
-            function() FlxG.switchState(editors.MasterEditorMenu.new), null, ignoreWarnings));
+        }
+        else
+          openSubState(new Prompt('WARNING! This action will clear unsaved progress.\n\nProceed?', function() FlxG.switchState(editors.MasterEditorMenu.new),
+            null, ignoreWarnings));
       }
 
-      if (FlxG.keys.pressed.CONTROL && FlxG.keys.justPressed.Z)
-        undo();
+      if (FlxG.keys.pressed.CONTROL && FlxG.keys.justPressed.Z) undo();
 
       if (FlxG.keys.justPressed.Z && curZoom > 0 && !FlxG.keys.pressed.CONTROL)
       {
@@ -3099,15 +3091,16 @@ class ChartingState extends MusicBeatState
       if (FlxG.keys.pressed.C && FlxG.keys.pressed.CONTROL) if (FlxG.mouse.overlaps(curRenderedNotes)) if (FlxG.mouse.x > gridBG.x
         && FlxG.mouse.x < gridBG.x + gridBG.width
         && FlxG.mouse.y > gridBG.y
-        && FlxG.mouse.y < gridBG.y + gridBG.height) curRenderedNotes.forEach(function(note:Note) {
-          if (FlxG.mouse.overlaps(note)) deleteNote(note); // mass deletion of notes
-        });
+        && FlxG.mouse.y < gridBG.y + gridBG.height)
+        {
+          var toDelete:Array<Note> = [for (note in curRenderedNotes.members) if (note != null && note.alive && FlxG.mouse.overlaps(note)) note];
+          for (note in toDelete) deleteNote(note); // mass deletion of notes
+        }
 
       if (FlxG.keys.justPressed.TAB)
       {
-        var dir = FlxG.keys.pressed.SHIFT ? -1 : 1;
-
-        UI_box.selected_tab = FlxMath.wrap(UI_box.selected_tab + dir, 0, UI_box.numTabs - 1);
+        final step:Int = FlxG.keys.pressed.SHIFT ? -1 : 1;
+        UI_box.selectedIndex = (UI_box.selectedIndex + step + UI_box.tabs.length) % UI_box.tabs.length;
       }
 
       if (FlxG.keys.justPressed.SPACE)
@@ -3118,14 +3111,15 @@ class ChartingState extends MusicBeatState
           pauseVocals();
           resetBuddies();
           if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.unpauseMusic(2);
-        } else
+        }
+        else
         {
           pauseAndSetVocalsTime();
           if (!FlxG.sound.music.playing)
           {
             FlxG.sound.music.play();
-            if (vocals != null) vocals.play();
-            if (opponentVocals != null) opponentVocals.play();
+            if (vocals != null) vocals.play(false, FlxG.sound.music.time);
+            if (opponentVocals != null) opponentVocals.play(false, FlxG.sound.music.time);
           }
           if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.pauseMusic();
           resetBuddies();
@@ -3145,7 +3139,8 @@ class ChartingState extends MusicBeatState
           if (curSelectedNote[1] < 6 + 1)
           {
             curSelectedNote[1] += 1;
-          } else if (curSelectedNote[1] == 6 + 1)
+          }
+          else if (curSelectedNote[1] == 6 + 1)
           {
             curSelectedNote[1] = 0;
           }
@@ -3156,7 +3151,8 @@ class ChartingState extends MusicBeatState
           if (curSelectedNote[1] > 0)
           {
             curSelectedNote[1] -= 1;
-          } else if (curSelectedNote[1] == 0)
+          }
+          else if (curSelectedNote[1] == 0)
           {
             curSelectedNote[1] = 7;
           }
@@ -3169,13 +3165,14 @@ class ChartingState extends MusicBeatState
         if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.unpauseMusic(2);
         FlxG.sound.music.pause();
         resetBuddies();
-        
+
         if (!mouseQuant)
         {
           FlxG.sound.music.time -= (FlxG.mouse.wheel * Conductor.stepCrochet * 0.8);
           pauseAndSetVocalsTime();
         }
-        else scrollQuantized(FlxG.mouse.wheel > 0);
+        else
+          scrollQuantized(FlxG.mouse.wheel > 0);
       }
 
       if (FlxG.keys.pressed.W || FlxG.keys.pressed.S)
@@ -3235,18 +3232,10 @@ class ChartingState extends MusicBeatState
         if (curSec <= 0)
         {
           changeSection(_song.notes.length - 1);
-        } else
+        }
+        else
         {
           changeSection(curSec - shiftThing);
-        }
-      }
-    } else if (FlxG.keys.justPressed.ENTER)
-    {
-      for (i in 0...blockPressWhileTypingOn.length)
-      {
-        if (blockPressWhileTypingOn[i].hasFocus)
-        {
-          blockPressWhileTypingOn[i].hasFocus = false;
         }
       }
     }
@@ -3258,7 +3247,8 @@ class ChartingState extends MusicBeatState
       if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.unpauseMusic(2);
       FlxG.sound.music.pause();
       FlxG.sound.music.time = 0;
-    } else if (FlxG.sound.music.time > FlxG.sound.music.length)
+    }
+    else if (FlxG.sound.music.time > FlxG.sound.music.length)
     {
       if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.unpauseMusic(2);
       FlxG.sound.music.pause();
@@ -3286,9 +3276,10 @@ class ChartingState extends MusicBeatState
     if (!holdingShift && pressedLB || holdingShift && holdingLB) playbackSpeed -= 0.01;
     if (!holdingShift && pressedRB || holdingShift && holdingRB) playbackSpeed += 0.01;
     if (FlxG.keys.pressed.ALT && (pressedLB || pressedRB || holdingLB || holdingRB)) playbackSpeed = 1;
-    
+
     playbackSpeed = FlxMath.bound(playbackSpeed, 0.25, 4);
 
+    if (sliderRate != null && !sliderRate.movingHandle) sliderRate.value = playbackSpeed;
     FlxG.sound.music.pitch = playbackSpeed;
     vocals.pitch = playbackSpeed;
     opponentVocals.pitch = playbackSpeed;
@@ -3347,8 +3338,8 @@ class ChartingState extends MusicBeatState
           if (noteDataToCheck > -1 && note.mustPress != _song.notes[curSec].mustHitSection) noteDataToCheck += 4;
           if (vortex)
           {
-            if (ClientPrefs.showNotes && ClientPrefs.enableColorShader)
-              strumLineNotes.members[noteDataToCheck].playAnim('confirm', true, note.rgbShader.r, note.rgbShader.g, note.rgbShader.b);
+            if (ClientPrefs.showNotes && ClientPrefs.enableColorShader) strumLineNotes.members[noteDataToCheck].playAnim('confirm', true, note.rgbShader.r,
+              note.rgbShader.g, note.rgbShader.b);
             else
               strumLineNotes.members[noteDataToCheck].playAnim('confirm', true);
 
@@ -3357,8 +3348,7 @@ class ChartingState extends MusicBeatState
           if (lilBuddiesBox.checked)
           {
             var buddy = (note.mustPress ? lilBf : lilOpp);
-            if (ClientPrefs.showNotes && ClientPrefs.enableColorShader)
-              buddy.color = note.rgbShader.r;
+            if (ClientPrefs.showNotes && ClientPrefs.enableColorShader) buddy.color = note.rgbShader.r;
 
             buddy.animation.play("" + note.noteData % 4, true);
           }
@@ -3381,16 +3371,155 @@ class ChartingState extends MusicBeatState
         FlxG.sound.play(Paths.sound('Metronome_Tick'));
 
     lastConductorPos = Conductor.songPosition;
+    if (songSlider != null && !songSlider.movingHandle && FlxG.sound.music != null) songSlider.value = FlxG.sound.music.time;
     refreshPresence();
     super.update(elapsed);
     idleMusic.update(elapsed);
+  }
+
+  public function UIEvent(id:String, sender:Dynamic):Void
+  {
+    if (id == PsychUIInputText.CHANGE_EVENT)
+    {
+      if (curSelectedNote != null)
+      {
+        if (sender == value1InputText)
+        {
+          if (curSelectedNote[1][curEventSelected] != null)
+          {
+            curSelectedNote[1][curEventSelected][1] = value1InputText.text;
+            updateGrid();
+          }
+        }
+        else if (sender == value2InputText)
+        {
+          if (curSelectedNote[1][curEventSelected] != null)
+          {
+            curSelectedNote[1][curEventSelected][2] = value2InputText.text;
+            updateGrid();
+          }
+        }
+        else if (sender == strumTimeInputText)
+        {
+          var value:Float = Std.parseFloat(strumTimeInputText.text);
+          if (Math.isNaN(value)) value = 0;
+          curSelectedNote[0] = value;
+          updateGrid();
+        }
+      }
+    }
+    else if (id == PsychUINumericStepper.CHANGE_EVENT)
+    {
+      if (sender == stepperBeats)
+      {
+        _song.notes[curSec].sectionBeats = stepperBeats.value;
+        reloadGridLayer();
+      }
+      else if (sender == stepperSpeed) _song.speed = stepperSpeed.value;
+      else if (sender == stepperSusLength)
+      {
+        if (curSelectedNote != null && curSelectedNote[2] != null)
+        {
+          curSelectedNote[2] = stepperSusLength.value * (15000 / secBPM(getSectionAtTime(curSelectedNote[0])));
+          updateGrid();
+        }
+      }
+      else if (sender == instVolume) FlxG.sound.music.volume = check_mute_inst.checked ? 0 : instVolume.value;
+      else if (sender == voicesVolume)
+      {
+        if (vocals != null) vocals.volume = check_mute_vocals.checked ? 0 : voicesVolume.value;
+      }
+      else if (sender == voicesOppVolume)
+      {
+        if (opponentVocals != null) opponentVocals.volume = check_mute_vocals_opponent.checked ? 0 : voicesOppVolume.value;
+      }
+      else if (sender == hitsoundVolume) chartEditorSave.data.hitsoundVolume = hitsoundVol = hitsoundVolume.value;
+      else if (sender == stepperBPM)
+      {
+        if (stepperBPM.value > 0) applyBPMEdit(() -> _song.bpm = stepperBPM.value);
+        stepperSusLength.step = Math.ceil(Conductor.stepCrochet / 2);
+      }
+      else if (sender == stepperSectionBPM)
+      {
+        if (stepperSectionBPM.value > 0) applyBPMEdit(() -> _song.notes[curSec].bpm = stepperSectionBPM.value);
+      }
+      /*
+        else if (sender == trackVolumeStepper)
+        {
+          if (waveformTrack != null)
+          {
+            waveformTrack.volume = trackVolumeStepper.value;
+            if (waveformTrack.volume == 0) muteTrackCheck.checked = true; else muteTrackCheck.checked = false;
+          }
+          else
+            trace("No track selected.");
+        }
+       */
+    }
+    else if (id == PsychUISlider.CHANGE_EVENT)
+    {
+      if (sender == sliderRate) playbackSpeed = #if FLX_PITCH sliderRate.value #else 1.0 #end;
+    }
+    else if (id == PsychUICheckBox.CLICK_EVENT)
+    {
+      if (sender == check_mustHitSection)
+      {
+        _song.notes[curSec].mustHitSection = check_mustHitSection.checked;
+        updateHeads();
+
+        // one cool optimization for this: we can just swap every note's mustPress!
+        for (note in curRenderedNotes.members)
+        {
+          if (note == null) continue;
+          note.mustPress = !note.mustPress;
+        }
+
+        //however for the next section, we need to swap their positions accordingly!
+        if (curSec + 1 < _song.notes.length)
+        {
+          final nextSection = _song.notes[curSec + 1];
+          final differentSections:Bool = _song.notes[curSec].mustHitSection != nextSection.mustHitSection;
+
+          for (note in nextRenderedNotes.members)
+          {
+            if (note == null || note.noteData < 0) continue;
+
+            var daNoteInfo:Int = note.noteData;
+            if (note.mustPress != nextSection.mustHitSection)
+              daNoteInfo += 4;
+
+            note.x = (daNoteInfo + 1) * GRID_SIZE;
+
+            if (differentSections)
+              note.x += (daNoteInfo > 3 ? -4 : 4) * GRID_SIZE;
+
+            //Since we're only moving the notes, the sustain can be moved without having to rebuild it.
+            final sustain = susMap.get(note);
+            if (sustain != null)
+              sustain.x = note.x + (GRID_SIZE * 0.5) - 4;
+          }
+        }
+      }
+      else if (sender == check_gfSection)
+      {
+        _song.notes[curSec].gfSection = check_gfSection.checked;
+        updateHeads();
+      }
+      else if (sender == check_changeBPM)
+      {
+        applyBPMEdit(() -> _song.notes[curSec].changeBPM = check_changeBPM.checked);
+        // FlxG.log.add('changed bpm shit');
+      }
+      else if (sender == check_altAnim) _song.notes[curSec].altAnim = check_altAnim.checked;
+      else if (sender == check_crossFade) _song.notes[curSec].crossFade = check_crossFade.checked;
+    }
   }
 
   function scrollQuantized(up:Bool, tween:Bool = false)
   {
     // leniency point, to help snap it exactly
     final leniency:Float = 1.25;
-    
+
     if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.unpauseMusic(2);
     FlxG.sound.music.pause();
     updateCurStep();
@@ -3401,8 +3530,7 @@ class ChartingState extends MusicBeatState
 
     var targetBeat:Float = (up ? Math.ceil : Math.floor)(beat * snap + (up ? -1 : 1) * leniency) / snap;
     var time = Conductor.beatToSeconds(targetBeat);
-    if (!tween)
-      FlxG.sound.music.time = time;
+    if (!tween) FlxG.sound.music.time = time;
     else
     {
       FlxTween.cancelTweensOf(FlxG.sound.music, ['time']);
@@ -3426,7 +3554,7 @@ class ChartingState extends MusicBeatState
     zoomTxt.text = 'Zoom: ' + zoomThing;
     reloadGridLayer();
 
-    //Repositions every note that's already there, instead of rebuilding the entire notes array.
+    // Repositions every note that's already there, instead of rebuilding the entire notes array.
     var beats:Float = getSectionBeats();
     var nextBeats:Float = getSectionBeats(curSec + 1);
 
@@ -3435,8 +3563,8 @@ class ChartingState extends MusicBeatState
     for (i in nextRenderedNotes)
       i.y = getYfromStrumNotes(i.strumTime - sectionStartTime(), nextBeats);
 
-    //Even though the notes can just be repositioned, the sustains can't.
-    //So only those need to be rebuilt.
+    // Even though the notes can just be repositioned, the sustains can't.
+    // So only those need to be rebuilt.
 
     destroyAll(curRenderedSustains);
     susMap.clear();
@@ -3460,8 +3588,8 @@ class ChartingState extends MusicBeatState
     }
   }
 
-  //Helper function. Makes a 1x1 graphic that scales to the specified width and height.
-  //It's memory-efficient.
+  // Helper function. Makes a 1x1 graphic that scales to the specified width and height.
+  // It's memory-efficient.
   function makeSolid(x:Float, y:Float, width:Float, height:Float, color:FlxColor):FlxSprite
   {
     var sprite:FlxSprite = new FlxSprite(x, y).makeGraphic(1, 1, FlxColor.WHITE);
@@ -3473,26 +3601,27 @@ class ChartingState extends MusicBeatState
     return sprite;
   }
 
-  function getCheckerTile():flixel.graphics.FlxGraphic
+  function getCheckerTile(colors:Array<FlxColor>):flixel.graphics.FlxGraphic
   {
-    var key:String = 'chart_editor_grid_tile';
+    // The colors are part of the key, so each theme gets its own cached tile
+    var key:String = 'chart_editor_grid_tile_' + colors[0].toHexString() + '_' + colors[1].toHexString();
     var cached:flixel.graphics.FlxGraphic = FlxG.bitmap.get(key);
     if (cached != null) return cached;
 
-    var tile:openfl.display.BitmapData = new openfl.display.BitmapData(GRID_SIZE * 2, GRID_SIZE * 2, true, 0xffe7e6e6);
-    tile.fillRect(new Rectangle(GRID_SIZE, 0, GRID_SIZE, GRID_SIZE), 0xffd9d5d5);
-    tile.fillRect(new Rectangle(0, GRID_SIZE, GRID_SIZE, GRID_SIZE), 0xffd9d5d5);
+    var tile:openfl.display.BitmapData = new openfl.display.BitmapData(GRID_SIZE * 2, GRID_SIZE * 2, true, colors[0]);
+    tile.fillRect(new Rectangle(GRID_SIZE, 0, GRID_SIZE, GRID_SIZE), colors[1]);
+    tile.fillRect(new Rectangle(0, GRID_SIZE, GRID_SIZE, GRID_SIZE), colors[1]);
     return FlxG.bitmap.add(tile, false, key);
   }
 
   static inline var CHECKER_SEGMENT:Int = GRID_SIZE * 100;
 
-  function addCheckerboard(top:Float, height:Float):Void
+  function addCheckerboard(top:Float, height:Float, colors:Array<FlxColor>):Void
   {
     var offset:Float = 0;
     while (offset < height)
     {
-      var segment:FlxTiledSprite = new FlxTiledSprite(getCheckerTile(), GRID_SIZE * 9, Math.min(CHECKER_SEGMENT, height - offset));
+      var segment:FlxTiledSprite = new FlxTiledSprite(getCheckerTile(colors), GRID_SIZE * 9, Math.min(CHECKER_SEGMENT, height - offset));
       segment.y = top + offset;
       segment.active = false;
       gridLayer.add(segment);
@@ -3500,13 +3629,13 @@ class ChartingState extends MusicBeatState
     }
   }
 
-  function makeGridBackground(top:Float, height:Float):FlxSprite
+  function makeGridBackground(top:Float, height:Float, colors:Array<FlxColor>):FlxSprite
   {
-    var background:FlxSprite = makeSolid(0, top, GRID_SIZE * 9, height, 0xffe7e6e6);
+    var background:FlxSprite = makeSolid(0, top, GRID_SIZE * 9, height, colors[0]);
     if (showTheGrid)
     {
       background.visible = false;
-      addCheckerboard(top, height);
+      addCheckerboard(top, height, colors);
     }
     return background;
   }
@@ -3527,8 +3656,15 @@ class ChartingState extends MusicBeatState
     var hasNextSec:Bool = sectionStartTime(1) <= FlxG.sound.music.length;
     var nextBeats:Float = hasNextSec ? getSectionBeats(curSec + 1) : 0;
 
-    if (gridBG != null && gridLayer != null && curZoom == lastGridZoom && curBeats == lastGridBeats && nextBeats == lastGridBeatsNext
-      && showTheGrid == lastGridShow && vortex == lastGridVortex && hasNextSec == lastGridHasNext && Std.int(gridBG.height) == lastGridBGHeight)
+    if (gridBG != null
+      && gridLayer != null
+      && curZoom == lastGridZoom
+      && curBeats == lastGridBeats
+      && nextBeats == lastGridBeatsNext
+      && showTheGrid == lastGridShow
+      && vortex == lastGridVortex
+      && hasNextSec == lastGridHasNext
+      && Std.int(gridBG.height) == lastGridBGHeight)
     {
       lastSecBeats = curBeats;
       lastSecBeatsNext = nextBeats;
@@ -3537,10 +3673,10 @@ class ChartingState extends MusicBeatState
 
     var previousGridSprites:Array<FlxSprite> = gridLayer.members.copy();
     gridLayer.clear();
-    gridBG = makeGridBackground(0, Std.int(GRID_SIZE * curBeats * 4 * zoomList[curZoom]));
+    gridBG = makeGridBackground(0, Std.int(GRID_SIZE * curBeats * 4 * zoomList[curZoom]), gridColors);
 
     #if desktop
-    if (FlxG.save.data.chart_waveformInst || FlxG.save.data.chart_waveformVoices || FlxG.save.data.chart_waveformOppVoices)
+    if (chartEditorSave.data.waveformInst || chartEditorSave.data.waveformVoices || chartEditorSave.data.waveformOppVoices)
     {
       updateWaveform();
     }
@@ -3550,7 +3686,7 @@ class ChartingState extends MusicBeatState
     nextGridBG = null;
     if (hasNextSec)
     {
-      nextGridBG = makeGridBackground(gridBG.height, Std.int(GRID_SIZE * nextBeats * 4 * zoomList[curZoom]));
+      nextGridBG = makeGridBackground(gridBG.height, Std.int(GRID_SIZE * nextBeats * 4 * zoomList[curZoom]), gridColorsOther);
       nextGridBG.y = gridBG.height;
       leHeight = Std.int(gridBG.height + nextGridBG.height);
     }
@@ -3558,20 +3694,19 @@ class ChartingState extends MusicBeatState
     if (nextGridBG != null) gridLayer.add(nextGridBG);
     gridLayer.add(gridBG);
 
-    if (nextGridBG != null)
-    {
-      var gridBlack:FlxSprite = makeSolid(0, gridBG.height, GRID_SIZE * 9, nextGridBG.height, FlxColor.BLACK);
-      gridBlack.alpha = 0.4;
-      gridLayer.add(gridBlack);
-    }
-
     var gridBlackLine:FlxSprite = makeSolid(gridBG.x + gridBG.width - (GRID_SIZE * 4), 0, 2, leHeight, FlxColor.BLACK);
     gridLayer.add(gridBlackLine);
 
     if (vortex)
     {
-      for (i in 1...4)
-        gridLayer.add(makeSolid(gridBG.x, (GRID_SIZE * (4 * curZoom)) * i, gridBG.width, 1, 0x44FF0000));
+      // curZoom is an index into zoomList, not the zoom itself
+      final beatHeight:Float = GRID_SIZE * 4 * zoomList[curZoom];
+      var lineY:Float = beatHeight;
+      while (lineY < gridBG.height)
+      {
+        gridLayer.add(makeSolid(gridBG.x, lineY, gridBG.width, 1, 0x44FF0000));
+        lineY += beatHeight;
+      }
     }
 
     var gridBlackLine:FlxSprite = makeSolid(gridBG.x + GRID_SIZE, 0, 2, leHeight, FlxColor.BLACK);
@@ -3606,7 +3741,7 @@ class ChartingState extends MusicBeatState
 
   function updateWaveform()
   {
-    //If it gets over this zoom it becomes a black sprite and can end up taking up hundreds of MBs of RAM.
+    // If it gets over this zoom it becomes a black sprite and can end up taking up hundreds of MBs of RAM.
     if (zoomList[curZoom] > 24) return;
 
     #if desktop
@@ -3625,7 +3760,7 @@ class ChartingState extends MusicBeatState
     }
     waveformPrinted = false;
 
-    if (!FlxG.save.data.chart_waveformInst && !FlxG.save.data.chart_waveformVoices && !FlxG.save.data.chart_waveformOppVoices)
+    if (!chartEditorSave.data.waveformInst && !chartEditorSave.data.waveformVoices && !chartEditorSave.data.waveformOppVoices)
     {
       // trace('Epic fail on the waveform lol');
       return;
@@ -3641,8 +3776,8 @@ class ChartingState extends MusicBeatState
     var et:Float = st + (Conductor.stepCrochet * steps);
 
     var sound:FlxSound = FlxG.sound.music;
-    if (FlxG.save.data.chart_waveformVoices) sound = vocals;
-    else if (FlxG.save.data.chart_waveformOppVoices) sound = opponentVocals;
+    if (chartEditorSave.data.waveformVoices) sound = vocals;
+    else if (chartEditorSave.data.waveformOppVoices) sound = opponentVocals;
     if (sound._sound != null && sound._sound.__buffer != null)
     {
       if (waveformCacheBytes == null || waveformCacheSound != sound || waveformCacheBuffer != sound._sound.__buffer)
@@ -3737,7 +3872,8 @@ class ChartingState extends MusicBeatState
         if (sample > 0)
         {
           if (sample > lmax) lmax = sample;
-        } else if (sample < 0)
+        }
+        else if (sample < 0)
         {
           if (sample < lmin) lmin = sample;
         }
@@ -3753,7 +3889,8 @@ class ChartingState extends MusicBeatState
           if (sample > 0)
           {
             if (sample > rmax) rmax = sample;
-          } else if (sample < 0)
+          }
+          else if (sample < 0)
           {
             if (sample < rmin) rmin = sample;
           }
@@ -3791,7 +3928,8 @@ class ChartingState extends MusicBeatState
           if (gotIndex > array[1][1].length) array[1][1].push(rRMax);
           else
             array[1][1][gotIndex - 1] = array[1][1][gotIndex - 1] + rRMax;
-        } else
+        }
+        else
         {
           if (gotIndex > array[1][0].length) array[1][0].push(lRMin);
           else
@@ -3827,12 +3965,11 @@ class ChartingState extends MusicBeatState
       var stepCrochet:Float = 15000 / secBPM(getSectionAtTime(curSelectedNote[0]));
       curSelectedNote[2] += steps * stepCrochet;
 
-      if (Math.abs(curSelectedNote[2]) < 0.000001)
-        curSelectedNote[2] = 0;
+      if (Math.abs(curSelectedNote[2]) < 0.000001) curSelectedNote[2] = 0;
 
       curSelectedNote[2] = Math.max(curSelectedNote[2], 0);
     }
-    
+
     refreshSelectedSustain();
     updateNoteUI();
   }
@@ -3881,11 +4018,11 @@ class ChartingState extends MusicBeatState
       var blah2:Float = getSectionBeats(curSec + 1);
       if (sectionStartTime(1) > FlxG.sound.music.length) blah2 = 0;
 
-      if (blah1 != lastSecBeats || blah2 != lastSecBeatsNext)
-        reloadGridLayer();
+      if (blah1 != lastSecBeats || blah2 != lastSecBeatsNext) reloadGridLayer();
 
       updateSectionUI();
-    } else
+    }
+    else
     {
       changeSection();
     }
@@ -3936,7 +4073,8 @@ class ChartingState extends MusicBeatState
         leftIcon.changeIcon(characterData.iconP1);
         rightIcon.changeIcon(characterData.iconP2);
         if (_song.notes[curSec].gfSection) leftIcon.changeIcon('gf');
-      } else
+      }
+      else
       {
         leftIcon.changeIcon(characterData.iconP2);
         rightIcon.changeIcon(characterData.iconP1);
@@ -3992,15 +4130,17 @@ class ChartingState extends MusicBeatState
           if (currentType <= 0)
           {
             noteTypeDropDown.selectedLabel = '';
-          } else
+          }
+          else
           {
             noteTypeDropDown.selectedLabel = currentType + '. ' + curSelectedNote[3];
           }
         }
-      } else
+      }
+      else
       {
         eventDropDown.selectedLabel = curSelectedNote[1][curEventSelected][0];
-        var selected:Int = Std.parseInt(eventDropDown.selectedId);
+        var selected:Int = eventDropDown.selectedIndex;
         if (selected > 0 && selected < eventStuff.length)
         {
           descText.text = eventStuff[selected][1];
@@ -4151,7 +4291,7 @@ class ChartingState extends MusicBeatState
             nextRenderedSustains.add(sustain);
             susMap.set(note, sustain);
           }
-          note.mustPress = _song.notes[curSec+1].mustHitSection;
+          note.mustPress = _song.notes[curSec + 1].mustHitSection;
           if (i[1] > 3) note.mustPress = !note.mustPress;
         }
       }
@@ -4201,7 +4341,8 @@ class ChartingState extends MusicBeatState
       note.sustainLength = daSus;
       note.animation.play(Note.colArray[daNoteInfo % 4] + 'Scroll');
       if (ClientPrefs.enableColorShader) note.updateRGBColors();
-    } else
+    }
+    else
     { // Event note
       note.loadGraphic(Paths.image('eventArrow'));
       note.eventName = getEventName(i[1]);
@@ -4224,7 +4365,8 @@ class ChartingState extends MusicBeatState
       if (daNoteInfo > 3)
       {
         note.x -= GRID_SIZE * 4;
-      } else if (daSus != null)
+      }
+      else if (daSus != null)
       {
         note.x += GRID_SIZE * 4;
       }
@@ -4302,7 +4444,8 @@ class ChartingState extends MusicBeatState
           break;
         }
       }
-    } else
+    }
+    else
     {
       for (i in _song.events)
       {
@@ -4324,9 +4467,8 @@ class ChartingState extends MusicBeatState
 
   inline function deselectNote()
   {
-      var selected = getSelectedNote();
-      if (selected != null && selected.note != null)
-          selected.note.color = 0xFFFFFFFE; //it cant be fully white, otherwise it doesnt update. sorry chat
+    var selected = getSelectedNote();
+    if (selected != null && selected.note != null) selected.note.color = 0xFFFFFFFE; // it cant be fully white, otherwise it doesnt update. sorry chat
   }
 
   function deleteNote(note:Note):Bool
@@ -4350,7 +4492,8 @@ class ChartingState extends MusicBeatState
           break;
         }
       }
-    } else // Events
+    }
+    else // Events
     {
       for (i in _song.events)
       {
@@ -4475,9 +4618,10 @@ class ChartingState extends MusicBeatState
 
       section.sectionNotes.push([noteStrum, noteData, noteSus, noteTypeIntMap.get(daType)]);
       curSelectedNote = section.sectionNotes[section.sectionNotes.length - 1];
-    } else
+    }
+    else
     {
-      var event = eventStuff[Std.parseInt(eventDropDown.selectedId)][0];
+      var event = eventStuff[eventDropDown.selectedIndex][0];
       var text1 = value1InputText.text;
       var text2 = value2InputText.text;
       _song.events.push([noteStrum, [[event, text1, text2]]]);
@@ -4567,7 +4711,7 @@ class ChartingState extends MusicBeatState
 
   public function saveUndo(_song:SwagSong)
   {
-    if (CoolUtil.getNoteAmount(_song) <= 50000 && FlxG.save.data.allowUndo)
+    if (CoolUtil.getNoteAmount(_song) <= 50000 && chartEditorSave.data.allowUndo)
     {
       var shit = Json.stringify(
         { // doin this so it doesnt act as a reference
@@ -4610,8 +4754,7 @@ class ChartingState extends MusicBeatState
     var data:Int = isNote ? curSelectedNote[1] : -1;
 
     var note = checkGroupForNote(curRenderedNotes, time, data, section.mustHitSection, isNote);
-    if (note != null)
-      return {note: note, group: curRenderedNotes};
+    if (note != null) return {note: note, group: curRenderedNotes};
     else if (_song.notes[curSec + 1] != null)
     {
       note = checkGroupForNote(nextRenderedNotes, time, data, _song.notes[curSec + 1].mustHitSection, isNote);
@@ -4621,7 +4764,7 @@ class ChartingState extends MusicBeatState
     return null;
   }
 
-  //Helper code to check if a group has a selected note.
+  // Helper code to check if a group has a selected note.
   function checkGroupForNote(group:FlxTypedGroup<Note>, time:Float, data:Int, mustHit:Bool, isNote:Bool):Note
   {
     for (i in group.members)
@@ -4678,18 +4821,21 @@ class ChartingState extends MusicBeatState
         if (CoolUtil.difficulties[PlayState.storyDifficulty] == null || !diffJsonExists)
         {
           PlayState.SONG = Song.loadFromJson(songName.toLowerCase(), songName.toLowerCase());
-        } else
+        }
+        else
         {
           PlayState.SONG = Song.loadFromJson(songName.toLowerCase() + "-" + diff, songName.toLowerCase());
         }
-      } else
+      }
+      else
       {
         PlayState.SONG = Song.loadFromJson(songName.toLowerCase(), songName.toLowerCase());
       }
       CoolUtil.currentDifficulty = diff;
       FlxG.resetState();
       if (idleMusic != null && idleMusic.music != null) idleMusic.destroy();
-    } else
+    }
+    else
     {
       trace(songName + "'s JSON doesn't exist!");
       songJsonPopup(); // HAH, IT AINT CRASHING NOW
@@ -4738,7 +4884,8 @@ class ChartingState extends MusicBeatState
         _file.addEventListener(IOErrorEvent.IO_ERROR, onSaveError);
 
         _file.save(data.trim(), gamingName + ".json");
-      } else
+      }
+      else
       {
         // create backups folder if it doesn't exist yet
         if (!FileSystem.exists('backups/'))
@@ -4910,15 +5057,15 @@ class SelectionNote extends FlxSprite
 
   public var texture(default, set):String = null;
 
-  private function set_texture(value:String):String
+	private function set_texture(value:String):String
   {
-    if (texture != value)
-    {
-      texture = (value != null ? value : "NOTE_assets");
-      reloadNote();
-    }
-    return value;
-  }
+		if(texture != value) {
+			texture = (value != null ? value : "noteskins/NOTE_assets" + Note.getNoteSkinPostfix());
+      if (!Paths.fileExists('images/$texture.png', IMAGE)) texture = Note.defaultNoteSkin;
+			reloadNote();
+		}
+		return value;
+	}
 
   public function new(x:Float, y:Float, leData:Int)
   {
@@ -4938,6 +5085,15 @@ class SelectionNote extends FlxSprite
     }
     noteData = leData;
     super(x, y);
+
+    var skin:String = null;
+		if(PlayState.SONG != null && PlayState.SONG.arrowSkin != null && PlayState.SONG.arrowSkin.length > 1) skin = PlayState.SONG.arrowSkin;
+		else skin = Note.defaultNoteSkin;
+
+		var customSkin:String = skin + Note.getNoteSkinPostfix();
+		if(Paths.fileExists('images/$customSkin.png', IMAGE)) skin = customSkin;
+
+		texture = skin; //Load texture and anims
 
     scrollFactor.set(1, 1);
   }
@@ -4969,7 +5125,8 @@ class SelectionNote extends FlxSprite
       animation.add('static3', [3]);
       animation.add('pressed3', [7, 11], 12, false);
       animation.add('confirm3', [15, 19], 24, false);
-    } else
+    }
+    else
     {
       frames = Paths.getSparrowAtlas(texture);
 

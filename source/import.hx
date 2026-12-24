@@ -27,6 +27,8 @@ import backend.PsychFlxAnimate;
 import backend.Mods;
 #end
 
+import backend.ui.*; //Psych UI
+
 //so that it doesn't bring up a "Type not found: Countdown"
 import BaseStage.Countdown;
 

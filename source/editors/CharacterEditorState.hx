@@ -2,27 +2,15 @@ package editors;
 
 import Character;
 import flixel.FlxState;
-import flixel.addons.ui.FlxInputText;
-import flixel.addons.ui.FlxUI9SliceSprite;
-import flixel.addons.ui.FlxUI;
-import flixel.addons.ui.FlxUICheckBox;
-import flixel.addons.ui.FlxUIInputText;
-import flixel.addons.ui.FlxUINumericStepper;
-import flixel.addons.ui.FlxUISlider;
-import flixel.addons.ui.FlxUITabMenu;
-import flixel.addons.ui.FlxUITooltip.FlxUITooltipStyle;
 import flixel.animation.FlxAnimation;
 import flixel.graphics.FlxGraphic;
 import flixel.input.keyboard.FlxKey;
 import flixel.system.debug.interaction.tools.Pointer.GraphicCursorCross;
-import flixel.ui.FlxButton;
-import flixel.ui.FlxSpriteButton;
-import lime.system.Clipboard;
 import openfl.events.Event;
 import openfl.events.IOErrorEvent;
 import openfl.net.FileReference;
 
-class CharacterEditorState extends MusicBeatState
+class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler.PsychUIEvent
 {
 	var music:EditingMusic;
 	var char:Character;
@@ -60,8 +48,8 @@ class CharacterEditorState extends MusicBeatState
 	var helpBg:FlxSprite;
 	var helpTexts:FlxSpriteGroup;
 
-	var UI_box:FlxUITabMenu;
-	var UI_characterbox:FlxUITabMenu;
+	var UI_box:PsychUIBox;
+	var UI_characterbox:PsychUIBox;
 
 	var selectedFormat:FlxTextFormat = new FlxTextFormat(FlxColor.LIME);
 
@@ -69,7 +57,7 @@ class CharacterEditorState extends MusicBeatState
 	private var camHUD:FlxCamera;
 	private var camMenu:FlxCamera;
 
-	var changeBGbutton:FlxButton;
+	var changeBGbutton:PsychUIButton;
 	var leHealthIcon:HealthIcon;
 	var characterList:Array<String> = [];
 
@@ -101,12 +89,13 @@ class CharacterEditorState extends MusicBeatState
 		cameraFollowPointer.updateHitbox();
 		add(cameraFollowPointer);
 
-		changeBGbutton = new FlxButton(FlxG.width - 360, 25, "", function()
+		changeBGbutton = new PsychUIButton(FlxG.width - 360, 25, "", function()
 		{
 			onPixelBG = !onPixelBG;
 			reloadBGs();
 		});
 		changeBGbutton.cameras = [camMenu];
+		changeBGbutton.scrollFactor.set();
 
 		addCharacter();
 		reloadBGs();
@@ -150,32 +139,16 @@ class CharacterEditorState extends MusicBeatState
 
 		FlxG.camera.follow(camFollow, null, 999);
 
-		var tabs = [
-			{name: 'Ghost', label: 'Ghost'},
-			{name: 'Settings', label: 'Settings'},
-		];
-
-		UI_box = new FlxUITabMenu(null, tabs, true);
+		UI_box = new PsychUIBox(FlxG.width - 275, 25, 240, 120, ['Ghost', 'Settings']);
 		UI_box.cameras = [camMenu];
-
-		UI_box.resize(250, 120);
-		UI_box.x = FlxG.width - 275;
-		UI_box.y = 25;
 		UI_box.scrollFactor.set();
+		UI_box.canMove = UI_box.canMinimize = false;
 
-		var tabs = [
-			{name: 'Character', label: 'Character'},
-			{name: 'Animations', label: 'Animations'},
-			{name: 'Crossfades', label: 'Crossfades'},
-			{name: 'Misc', label: 'Misc'},
-		];
-		UI_characterbox = new FlxUITabMenu(null, tabs, true);
+		UI_characterbox = new PsychUIBox(UI_box.x - 100, UI_box.y + 140, 350, 360, ['Character', 'Animations', 'Crossfades', 'Misc']);
 		UI_characterbox.cameras = [camMenu];
-
-		UI_characterbox.resize(350, 340);
-		UI_characterbox.x = UI_box.x - 100;
-		UI_characterbox.y = UI_box.y + UI_box.height;
 		UI_characterbox.scrollFactor.set();
+		UI_characterbox.canMove = UI_characterbox.canMinimize = false;
+
 		add(UI_characterbox);
 		add(UI_box);
 		add(changeBGbutton);
@@ -187,8 +160,12 @@ class CharacterEditorState extends MusicBeatState
 		addCrossfadesUI();
 		addMiscUI();
 
-		UI_box.selected_tab_id = 'Settings';
-		UI_characterbox.selected_tab_id = 'Character';
+		for (box in [UI_box, UI_characterbox])
+			for (tab in box.tabs)
+				setMenuCamera(tab.menu);
+
+		UI_box.selectedName = 'Settings';
+		UI_characterbox.selectedName = 'Character';
 
 		frameAdvanceText = new FlxText(0, 75, 350, '');
 		frameAdvanceText.setFormat(null, 16, FlxColor.WHITE, CENTER, OUTLINE_FAST, FlxColor.BLACK);
@@ -251,7 +228,6 @@ class CharacterEditorState extends MusicBeatState
 		add(helpTexts);
 	}
 
-	var barToUse:Int = 1;
 	var onPixelBG:Bool = false;
 	var OFFSET_X:Float = 300;
 	function reloadBGs() {
@@ -308,7 +284,7 @@ class CharacterEditorState extends MusicBeatState
 			bgSchool.updateHitbox();
 			bgStreet.updateHitbox();
 			bgTrees.updateHitbox();
-			changeBGbutton.text = "Regular BG";
+			changeBGbutton.label = "Regular BG";
 		} else {
 			var bg:BGSprite = new BGSprite('stageback', -600 + OFFSET_X - playerXDifference, -300, 0.9, 0.9);
 			bgLayer.add(bg);
@@ -317,7 +293,7 @@ class CharacterEditorState extends MusicBeatState
 			stageFront.setGraphicSize(Std.int(stageFront.width * 1.1));
 			stageFront.updateHitbox();
 			bgLayer.add(stageFront);
-			changeBGbutton.text = "Pixel BG";
+			changeBGbutton.label = "Pixel BG";
 		}
 	}
 
@@ -432,11 +408,10 @@ class CharacterEditorState extends MusicBeatState
 	var ghostAlpha:Float = 0.6;
 	function addGhostUI()
 	{
-		var tab_group = new FlxUI(null, UI_box);
-		tab_group.name = "Ghost";
+		var tab_group = UI_box.getTab('Ghost').menu;
 
 		//var hideGhostButton:FlxButton = null;
-		var makeGhostButton:FlxButton = new FlxButton(25, 15, "Make Ghost", function() {
+		var makeGhostButton:PsychUIButton = new PsychUIButton(25, 15, "Make Ghost", function() {
 			var anim = animList[curAnim];
 			if(!char.isAnimationNull())
 			{
@@ -495,8 +470,8 @@ class CharacterEditorState extends MusicBeatState
 			}
 		});
 
-		var highlightGhost:FlxUICheckBox = new FlxUICheckBox(20 + makeGhostButton.x + makeGhostButton.width, makeGhostButton.y, null, null, "Highlight Ghost", 100);
-		highlightGhost.callback = function()
+		var highlightGhost:PsychUICheckBox = new PsychUICheckBox(125, 15, "Highlight Ghost", 100);
+		highlightGhost.onClick = function()
 		{
 			var value = highlightGhost.checked ? 125 : 0;
 			ghostChar.colorTransform.redOffset = value;
@@ -510,35 +485,27 @@ class CharacterEditorState extends MusicBeatState
 			}
 		};
 
-		var ghostAlphaSlider:FlxUISlider = new FlxUISlider(this, 'ghostAlpha', 10, makeGhostButton.y + 25, 0, 1, 210, null, 5, FlxColor.WHITE, FlxColor.BLACK);
-		ghostAlphaSlider.nameLabel.text = 'Opacity:';
-		ghostAlphaSlider.decimals = 2;
-		ghostAlphaSlider.callback = function(relativePos:Float) {
+		var ghostAlphaSlider:PsychUISlider = new PsychUISlider(20, 40, function(value:Float) {
+			ghostAlpha = value;
 			ghostChar.alpha = ghostAlpha;
 			if(animateGhost != null) animateGhost.alpha = ghostAlpha;
-		};
-		ghostAlphaSlider.value = ghostAlpha;
+		}, ghostAlpha, 0, 1, 210);
+		ghostAlphaSlider.label = 'Opacity:';
 
 		tab_group.add(makeGhostButton);
 		//tab_group.add(hideGhostButton);
 		tab_group.add(highlightGhost);
 		tab_group.add(ghostAlphaSlider);
-
-		for (i in tab_group.members)
-			i.cameras = [camMenu];
-
-		UI_box.addGroup(tab_group);
 	}
 
-	var charDropDown:FlxUIDropDownMenuCustom;
-	var check_player:FlxUICheckBox;
+	var charDropDown:PsychUIDropDownMenu;
+	var check_player:PsychUICheckBox;
 	function addSettingsUI() {
-		var tab_group = new FlxUI(null, UI_box);
-		tab_group.name = "Settings";
+		var tab_group = UI_box.getTab('Settings').menu;
 
-		check_player = new FlxUICheckBox(10, 60, null, null, "Playable Character", 100);
+		check_player = new PsychUICheckBox(10, 60, "Playable Character", 110);
 		check_player.checked = char.isPlayer;
-		check_player.callback = function()
+		check_player.onClick = function()
 		{
 			char.isPlayer = !char.isPlayer;
 			char.flipX = !char.flipX;
@@ -547,26 +514,24 @@ class CharacterEditorState extends MusicBeatState
 			ghostChar.flipX = char.flipX;
 		};
 
-		charDropDown = new FlxUIDropDownMenuCustom(10, 30, FlxUIDropDownMenuCustom.makeStrIdLabelArray([''], true), function(character:String)
+		charDropDown = new PsychUIDropDownMenu(10, 30, [''], function(index:Int, character:String)
 		{
-			_char = characterList[Std.parseInt(character)];
+			_char = character;
 			addCharacter();
 			updatePointerPos();
 			reloadBGs();
 			updatePresence();
 			reloadCharacterDropDown();
-		});
-		charDropDown.selectedLabel = _char;
+		}, 100);
 		reloadCharacterDropDown();
-  		charDropDown.header.cameras = [camMenu]; //haxe is stupid, i have to set the header manually or it renders behind the menu
 
-		var reloadCharacter:FlxButton = new FlxButton(140, 20, "Reload Char", function()
+		var reloadCharacter:PsychUIButton = new PsychUIButton(145, 20, "Reload Char", function()
 		{
 			addCharacter(true);
 			reloadCharacterDropDown();
 		});
 
-		var templateCharacter:FlxButton = new FlxButton(140, 50, "Load Template", function()
+		var templateCharacter:PsychUIButton = new PsychUIButton(145, 50, "Load Template", function()
 		{
 			final _template:CharacterFile =
 			{
@@ -607,52 +572,41 @@ class CharacterEditorState extends MusicBeatState
 			reloadCharacterDropDown();
 			resetHealthBarColor();
 		});
-		templateCharacter.color = FlxColor.RED;
-		templateCharacter.label.color = FlxColor.WHITE;
+		templateCharacter.normalStyle = {bgColor: FlxColor.RED, textColor: FlxColor.WHITE, bgAlpha: 1};
 
-		tab_group.add(new FlxText(charDropDown.x, charDropDown.y - 18, 0, 'Character:'));
+		tab_group.add(new FlxText(10, 12, 0, 'Character:'));
 		tab_group.add(check_player);
 		tab_group.add(reloadCharacter);
-		tab_group.add(charDropDown);
-		tab_group.add(reloadCharacter);
 		tab_group.add(templateCharacter);
-
-		for (i in tab_group.members)
-			i.cameras = [camMenu];
-
-		UI_box.addGroup(tab_group);
+		tab_group.add(charDropDown);
 	}
 
 	var changeBar:Bool = false;
 
-	var imageInputText:FlxUIInputText;
-	var noteskinText:FlxUIInputText;
-	var healthIconInputText:FlxUIInputText;
-	var vocalsInputText:FlxUIInputText;
+	var imageInputText:PsychUIInputText;
+	var noteskinText:PsychUIInputText;
+	var healthIconInputText:PsychUIInputText;
+	var vocalsInputText:PsychUIInputText;
 
-	var singDurationStepper:FlxUINumericStepper;
-	var scaleStepper:FlxUINumericStepper;
-	var positionXStepper:FlxUINumericStepper;
-	var positionYStepper:FlxUINumericStepper;
-	var positionCameraXStepper:FlxUINumericStepper;
-	var positionCameraYStepper:FlxUINumericStepper;
+	var singDurationStepper:PsychUINumericStepper;
+	var scaleStepper:PsychUINumericStepper;
+	var positionXStepper:PsychUINumericStepper;
+	var positionYStepper:PsychUINumericStepper;
+	var positionCameraXStepper:PsychUINumericStepper;
+	var positionCameraYStepper:PsychUINumericStepper;
 
-	var flipXCheckBox:FlxUICheckBox;
-	var noAntialiasingCheckBox:FlxUICheckBox;
+	var flipXCheckBox:PsychUICheckBox;
+	var noAntialiasingCheckBox:PsychUICheckBox;
 
-	var healthColorStepperR:FlxUINumericStepper;
-	var healthColorStepperG:FlxUINumericStepper;
-	var healthColorStepperB:FlxUINumericStepper;
-
-	var barShowDropDown:FlxUIDropDownMenuCustom;
+	var healthColorStepperR:PsychUINumericStepper;
+	var healthColorStepperG:PsychUINumericStepper;
+	var healthColorStepperB:PsychUINumericStepper;
 
 	function addCharacterUI() {
-		var tab_group = new FlxUI(null, UI_box);
-		tab_group.name = "Character";
+		var tab_group = UI_characterbox.getTab('Character').menu;
 
-		imageInputText = new FlxUIInputText(15, 30, 200, 'characters/BOYFRIEND', 8);
-		imageInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
-		var reloadImage:FlxButton = new FlxButton(imageInputText.x + 210, imageInputText.y - 3, "Reload Image", function()
+		imageInputText = new PsychUIInputText(15, 30, 200, 'characters/BOYFRIEND', 8);
+		var reloadImage:PsychUIButton = new PsychUIButton(225, 27, "Reload Image", function()
 		{
 			char.imageFile = imageInputText.text;
 			reloadCharacterImage();
@@ -661,31 +615,24 @@ class CharacterEditorState extends MusicBeatState
 			}
 		});
 
-		var decideIconColor:FlxButton = new FlxButton(reloadImage.x, reloadImage.y + 30, "Get Icon Color", function()
-			{
-				var coolColor = FlxColor.fromInt(CoolUtil.dominantColor(leHealthIcon));
-				healthColorStepperR.value = coolColor.red;
-				healthColorStepperG.value = coolColor.green;
-				healthColorStepperB.value = coolColor.blue;
-				getEvent(FlxUINumericStepper.CHANGE_EVENT, healthColorStepperR, null);
-				getEvent(FlxUINumericStepper.CHANGE_EVENT, healthColorStepperG, null);
-				getEvent(FlxUINumericStepper.CHANGE_EVENT, healthColorStepperB, null);
-			});
+		var decideIconColor:PsychUIButton = new PsychUIButton(225, 57, "Get Icon Color", function()
+		{
+			var coolColor = FlxColor.fromInt(CoolUtil.dominantColor(leHealthIcon));
+			healthColorStepperR.value = coolColor.red;
+			healthColorStepperG.value = coolColor.green;
+			healthColorStepperB.value = coolColor.blue;
+			applyHealthColor();
+		});
 
-		healthIconInputText = new FlxUIInputText(15, imageInputText.y + 35, 75, leHealthIcon.getCharacter(), 8);
-		healthIconInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
+		healthIconInputText = new PsychUIInputText(15, 65, 75, leHealthIcon.getCharacter(), 8);
+		vocalsInputText = new PsychUIInputText(15, 100, 75, char.vocalsFile != null ? char.vocalsFile : '', 8);
 
-		vocalsInputText = new FlxUIInputText(15, healthIconInputText.y + 35, 75, char.vocalsFile != null ? char.vocalsFile : '', 8);
-		vocalsInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
+		singDurationStepper = new PsychUINumericStepper(15, 145, 0.1, 4, 0, 999, 2);
+		scaleStepper = new PsychUINumericStepper(15, 185, 0.1, 1, 0.05, 10, 2);
 
-		singDurationStepper = new FlxUINumericStepper(15, vocalsInputText.y + 45, 0.1, 4, 0, 999, 1);
-
-		scaleStepper = new FlxUINumericStepper(15, singDurationStepper.y + 40, 0.1, 1, 0.05, 10, 1);
-
-		flipXCheckBox = new FlxUICheckBox(singDurationStepper.x + 80, singDurationStepper.y, null, null, "Flip X", 50);
-		flipXCheckBox.checked = char.flipX;
-		if(char.isPlayer) flipXCheckBox.checked = !flipXCheckBox.checked;
-		flipXCheckBox.callback = function() {
+		flipXCheckBox = new PsychUICheckBox(95, 145, "Flip X", 50);
+		flipXCheckBox.checked = char.originalFlipX;
+		flipXCheckBox.onClick = function() {
 			char.originalFlipX = !char.originalFlipX;
 			char.flipX = char.originalFlipX;
 			if(char.isPlayer) char.flipX = !char.flipX;
@@ -693,44 +640,38 @@ class CharacterEditorState extends MusicBeatState
 			ghostChar.flipX = char.flipX;
 		};
 
-		noAntialiasingCheckBox = new FlxUICheckBox(flipXCheckBox.x, flipXCheckBox.y + 40, null, null, "No Antialiasing", 80);
+		noAntialiasingCheckBox = new PsychUICheckBox(95, 185, "No Antialiasing", 80);
 		noAntialiasingCheckBox.checked = char.noAntialiasing;
-		noAntialiasingCheckBox.callback = function() {
-			char.antialiasing = false;
-			if(!noAntialiasingCheckBox.checked && ClientPrefs.globalAntialiasing) {
-				char.antialiasing = true;
-			}
+		noAntialiasingCheckBox.onClick = function() {
+			char.antialiasing = !noAntialiasingCheckBox.checked && ClientPrefs.globalAntialiasing;
 			char.noAntialiasing = noAntialiasingCheckBox.checked;
 			ghostChar.antialiasing = char.antialiasing;
 		};
 
-		positionXStepper = new FlxUINumericStepper(flipXCheckBox.x + 110, flipXCheckBox.y, 10, char.positionArray[0], -9000, 9000, 0);
-		positionYStepper = new FlxUINumericStepper(positionXStepper.x + 60, positionXStepper.y, 10, char.positionArray[1], -9000, 9000, 0);
+		positionXStepper = new PsychUINumericStepper(205, 145, 10, char.positionArray[0], -9000, 9000, 2);
+		positionYStepper = new PsychUINumericStepper(270, 145, 10, char.positionArray[1], -9000, 9000, 2);
 
-		positionCameraXStepper = new FlxUINumericStepper(positionXStepper.x, positionXStepper.y + 40, 10, char.cameraPosition[0], -9000, 9000, 0);
-		positionCameraYStepper = new FlxUINumericStepper(positionYStepper.x, positionYStepper.y + 40, 10, char.cameraPosition[1], -9000, 9000, 0);
+		positionCameraXStepper = new PsychUINumericStepper(205, 185, 10, char.cameraPosition[0], -9000, 9000, 2);
+		positionCameraYStepper = new PsychUINumericStepper(270, 185, 10, char.cameraPosition[1], -9000, 9000, 2);
 
-		var saveCharacterButton:FlxButton = new FlxButton(reloadImage.x, noAntialiasingCheckBox.y + 40, "Save Character", function() {
-			saveCharacter();
-		});
+		var saveCharacterButton:PsychUIButton = new PsychUIButton(225, 225, "Save Character", saveCharacter);
 
-		healthColorStepperR = new FlxUINumericStepper(singDurationStepper.x, saveCharacterButton.y, 20, char.healthColorArray[0], 0, 255, 0);
-		healthColorStepperG = new FlxUINumericStepper(singDurationStepper.x + 65, saveCharacterButton.y, 20, char.healthColorArray[1], 0, 255, 0);
-		healthColorStepperB = new FlxUINumericStepper(singDurationStepper.x + 130, saveCharacterButton.y, 20, char.healthColorArray[2], 0, 255, 0);
+		healthColorStepperR = new PsychUINumericStepper(15, 225, 20, char.healthColorArray[0], 0, 255, 0);
+		healthColorStepperG = new PsychUINumericStepper(80, 225, 20, char.healthColorArray[1], 0, 255, 0);
+		healthColorStepperB = new PsychUINumericStepper(145, 225, 20, char.healthColorArray[2], 0, 255, 0);
 
-		tab_group.add(new FlxText(15, healthColorStepperB.y + 20, 0, 'Noteskin:'));
-		noteskinText = new FlxUIInputText(15, healthColorStepperB.y + 40, 200, '', 8);
-		noteskinText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
+		tab_group.add(new FlxText(15, 247, 0, 'Noteskin:'));
+		noteskinText = new PsychUIInputText(15, 265, 200, '', 8);
 		tab_group.add(noteskinText);
 
-		tab_group.add(new FlxText(15, imageInputText.y - 18, 0, 'Image file name:'));
-		tab_group.add(new FlxText(15, healthIconInputText.y - 18, 0, 'Health icon name:'));
-		tab_group.add(new FlxText(15, vocalsInputText.y - 18, 100, 'Vocals File Postfix:'));
-		tab_group.add(new FlxText(15, singDurationStepper.y - 18, 0, 'Sing Animation length:'));
-		tab_group.add(new FlxText(15, scaleStepper.y - 18, 0, 'Scale:'));
-		tab_group.add(new FlxText(positionXStepper.x, positionXStepper.y - 18, 0, 'Character X/Y:'));
-		tab_group.add(new FlxText(positionCameraXStepper.x, positionCameraXStepper.y - 18, 0, 'Camera X/Y:'));
-		tab_group.add(new FlxText(healthColorStepperR.x, healthColorStepperR.y - 18, 0, 'Health bar R/G/B:'));
+		tab_group.add(new FlxText(15, 12, 0, 'Image file name:'));
+		tab_group.add(new FlxText(15, 47, 0, 'Health icon name:'));
+		tab_group.add(new FlxText(15, 82, 100, 'Vocals File Postfix:'));
+		tab_group.add(new FlxText(15, 127, 0, 'Sing Animation length:'));
+		tab_group.add(new FlxText(15, 167, 0, 'Scale:'));
+		tab_group.add(new FlxText(205, 127, 0, 'Character X/Y:'));
+		tab_group.add(new FlxText(205, 167, 0, 'Camera X/Y:'));
+		tab_group.add(new FlxText(15, 207, 0, 'Health bar R/G/B:'));
 		tab_group.add(imageInputText);
 		tab_group.add(reloadImage);
 		tab_group.add(decideIconColor);
@@ -748,47 +689,35 @@ class CharacterEditorState extends MusicBeatState
 		tab_group.add(healthColorStepperG);
 		tab_group.add(healthColorStepperB);
 		tab_group.add(saveCharacterButton);
-
-		for (i in tab_group.members)
-			i.cameras = [camMenu];
-
-		UI_characterbox.addGroup(tab_group);
 	}
 
-	var minimumHealthStepper:FlxUINumericStepper;
-	var drainAmountStepper:FlxUINumericStepper;
-	var healthDrainCheckBox:FlxUICheckBox;
+	var minimumHealthStepper:PsychUINumericStepper;
+	var drainAmountStepper:PsychUINumericStepper;
+	var healthDrainCheckBox:PsychUICheckBox;
 
-	var shakeIntensityStepper:FlxUINumericStepper;
-	var shakeDurationStepper:FlxUINumericStepper;
-	var shakeScreenBox:FlxUICheckBox;
+	var shakeIntensityStepper:PsychUINumericStepper;
+	var shakeDurationStepper:PsychUINumericStepper;
+	var shakeScreenBox:PsychUICheckBox;
 	function addMiscUI() {
-		var tab_group = new FlxUI(null, UI_box);
-		tab_group.name = "Misc";
+		var tab_group = UI_characterbox.getTab('Misc').menu;
 
-		healthDrainCheckBox = new FlxUICheckBox(15, 30, null, null, "Health Drain", 50);
+		healthDrainCheckBox = new PsychUICheckBox(15, 30, "Health Drain", 50);
 		healthDrainCheckBox.checked = char.healthDrain;
-		healthDrainCheckBox.callback = function() {
+		healthDrainCheckBox.onClick = function() {
 			char.healthDrain = healthDrainCheckBox.checked;
 		};
 
-		minimumHealthStepper = new FlxUINumericStepper(healthDrainCheckBox.x + 80, healthDrainCheckBox.y, 0.01, char.drainFloor, -1, 2, 3);
-		minimumHealthStepper.name = 'minimumHealthStepper';
+		minimumHealthStepper = new PsychUINumericStepper(95, 30, 0.01, char.drainFloor, -1, 2, 3);
+		drainAmountStepper = new PsychUINumericStepper(185, 30, 0.005, char.drainAmount, 0, 2, 3);
 
-		drainAmountStepper = new FlxUINumericStepper(minimumHealthStepper.x + 90, healthDrainCheckBox.y, 0.005, char.drainAmount, 0, 2, 3);
-		drainAmountStepper.name = 'drainAmountStepper';
-
-		shakeScreenBox = new FlxUICheckBox(healthDrainCheckBox.x, healthDrainCheckBox.y + 40, null, null, "Shake Screen", 50);
+		shakeScreenBox = new PsychUICheckBox(15, 70, "Shake Screen", 50);
 		shakeScreenBox.checked = char.shakeScreen;
-		shakeScreenBox.callback = function() {
+		shakeScreenBox.onClick = function() {
 			char.shakeScreen = shakeScreenBox.checked;
 		};
 
-		shakeIntensityStepper = new FlxUINumericStepper(shakeScreenBox.x + 80, shakeScreenBox.y, 0.0005, char.shakeIntensity, 0, 1, 4);
-		shakeIntensityStepper.name = 'shakeIntensityStepper';
-
-		shakeDurationStepper = new FlxUINumericStepper(shakeIntensityStepper.x + 90, shakeScreenBox.y, 0.01, char.shakeDuration, 0, 1, 4);
-		shakeDurationStepper.name = 'shakeDurationStepper';
+		shakeIntensityStepper = new PsychUINumericStepper(95, 70, 0.0005, char.shakeIntensity, 0, 1, 4);
+		shakeDurationStepper = new PsychUINumericStepper(185, 70, 0.01, char.shakeDuration, 0, 1, 4);
 
 		tab_group.add(healthDrainCheckBox);
 		tab_group.add(minimumHealthStepper);
@@ -798,105 +727,75 @@ class CharacterEditorState extends MusicBeatState
 		tab_group.add(shakeIntensityStepper);
 		tab_group.add(shakeDurationStepper);
 
-		tab_group.add(new FlxText(minimumHealthStepper.x, minimumHealthStepper.y - 18, 0, 'Minimum Health:'));
-		tab_group.add(new FlxText(drainAmountStepper.x, drainAmountStepper.y - 18, 0, 'Drain Amount:'));
+		tab_group.add(new FlxText(95, 12, 0, 'Minimum Health:'));
+		tab_group.add(new FlxText(185, 12, 0, 'Drain Amount:'));
 
-		tab_group.add(new FlxText(shakeIntensityStepper.x, shakeIntensityStepper.y - 18, 0, 'Shake Intensity:'));
-		tab_group.add(new FlxText(shakeDurationStepper.x, shakeDurationStepper.y - 18, 0, 'Shake Duration:'));
-
-		for (i in tab_group.members)
-			i.cameras = [camMenu];
-
-		UI_characterbox.addGroup(tab_group);
+		tab_group.add(new FlxText(95, 52, 0, 'Shake Intensity:'));
+		tab_group.add(new FlxText(185, 52, 0, 'Shake Duration:'));
 	}
 
-	var trailLengthStepper:FlxUINumericStepper;
-	var trailDelayStepper:FlxUINumericStepper;
-	var trailAlphaStepper:FlxUINumericStepper;
-	var trailDiffStepper:FlxUINumericStepper;
+	var trailLengthStepper:PsychUINumericStepper;
+	var trailDelayStepper:PsychUINumericStepper;
+	var trailAlphaStepper:PsychUINumericStepper;
+	var trailDiffStepper:PsychUINumericStepper;
 
-	var flixelTrailCheckBox:FlxUICheckBox;
+	var flixelTrailCheckBox:PsychUICheckBox;
 
 	function addCrossfadesUI()
 	{
-		var tab_group = new FlxUI(null, UI_box);
-		tab_group.name = "Crossfades";
+		var tab_group = UI_characterbox.getTab('Crossfades').menu;
 
-		flixelTrailCheckBox = new FlxUICheckBox(15, 60, null, null, "Trail", 50);
+		flixelTrailCheckBox = new PsychUICheckBox(15, 60, "Trail", 40);
 		flixelTrailCheckBox.checked = char.flixelTrail;
-		flixelTrailCheckBox.callback = function()
+		flixelTrailCheckBox.onClick = function()
 		{
-			char.flixelTrail = false;
-			if (flixelTrailCheckBox.checked)
-			{
-				char.flixelTrail = true;
-			}
 			char.flixelTrail = flixelTrailCheckBox.checked;
 			ghostChar.flixelTrail = char.flixelTrail;
 		};
 
-		trailLengthStepper = new FlxUINumericStepper(flixelTrailCheckBox.x + 60, flixelTrailCheckBox.y, 1, 4, 1, 24, 1);
-		if (Reflect.getProperty(trailLengthStepper, 'name') == null)
-			Reflect.setProperty(trailLengthStepper, 'name', 'trailLengthStepper');
-		trailDelayStepper = new FlxUINumericStepper(trailLengthStepper.x + 70, flixelTrailCheckBox.y, 1, 24, 0, 90, 1);
-		if (Reflect.getProperty(trailDelayStepper, 'name') == null)
-			Reflect.setProperty(trailDelayStepper, 'name', 'trailDelayStepper');
-		trailAlphaStepper = new FlxUINumericStepper(trailDelayStepper.x + 70, flixelTrailCheckBox.y, 0.1, 0.3, 0, 1, 3);
-		if (Reflect.getProperty(trailAlphaStepper, 'name') == null)
-			Reflect.setProperty(trailAlphaStepper, 'name', 'trailAlphaStepper');
-		trailDiffStepper = new FlxUINumericStepper(trailAlphaStepper.x + 70, flixelTrailCheckBox.y, 0.05, 0.069, 0, 1, 4);
-		if (Reflect.getProperty(trailDiffStepper, 'name') == null)
-			Reflect.setProperty(trailDiffStepper, 'name', 'trailDiffStepper');
+		trailLengthStepper = new PsychUINumericStepper(75, 60, 1, 4, 1, 24, 0);
+		trailDelayStepper = new PsychUINumericStepper(145, 60, 1, 24, 0, 90, 0);
+		trailAlphaStepper = new PsychUINumericStepper(215, 60, 0.1, 0.3, 0, 1, 3);
+		trailDiffStepper = new PsychUINumericStepper(285, 60, 0.05, 0.069, 0, 1, 4);
 
-		tab_group.add(new FlxText(trailLengthStepper.x, trailLengthStepper.y - 18, 0, 'Trail Length:'));
-		tab_group.add(new FlxText(trailDelayStepper.x, trailDelayStepper.y - 18, 0, 'Trail Delay:'));
-		tab_group.add(new FlxText(trailAlphaStepper.x, trailAlphaStepper.y - 18, 0, 'Trail Alpha:'));
-		tab_group.add(new FlxText(trailDiffStepper.x, trailDiffStepper.y - 18, 0, 'Trail Diff:'));
+		tab_group.add(new FlxText(75, 42, 0, 'Trail Length:'));
+		tab_group.add(new FlxText(145, 42, 0, 'Trail Delay:'));
+		tab_group.add(new FlxText(215, 42, 0, 'Trail Alpha:'));
+		tab_group.add(new FlxText(285, 42, 0, 'Trail Diff:'));
 		tab_group.add(trailLengthStepper);
 		tab_group.add(trailDelayStepper);
 		tab_group.add(trailAlphaStepper);
 		tab_group.add(trailDiffStepper);
 		tab_group.add(flixelTrailCheckBox);
-
-		for (i in tab_group.members)
-			i.cameras = [camMenu];
-		
-		UI_characterbox.addGroup(tab_group);
 	}
 
-	var animationDropDown:FlxUIDropDownMenuCustom;
-	var animationInputText:FlxUIInputText;
-	var animationNameInputText:FlxUIInputText;
-	var animationIndicesInputText:FlxUIInputText;
-	var animationFramerate:FlxUINumericStepper;
-	var animationLoopCheckBox:FlxUICheckBox;
+	var animationDropDown:PsychUIDropDownMenu;
+	var animationInputText:PsychUIInputText;
+	var animationNameInputText:PsychUIInputText;
+	var animationIndicesInputText:PsychUIInputText;
+	var animationFramerate:PsychUINumericStepper;
+	var animationLoopCheckBox:PsychUICheckBox;
 	function addAnimationsUI() {
-		var tab_group = new FlxUI(null, UI_box);
-		tab_group.name = "Animations";
+		var tab_group = UI_characterbox.getTab('Animations').menu;
 
-		animationInputText = new FlxUIInputText(15, 85, 80, '', 8);
-		animationInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
-		animationNameInputText = new FlxUIInputText(animationInputText.x, animationInputText.y + 35, 150, '', 8);
-		animationNameInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
-		animationIndicesInputText = new FlxUIInputText(animationNameInputText.x, animationNameInputText.y + 40, 250, '', 8);
-		animationIndicesInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
-		animationFramerate = new FlxUINumericStepper(animationInputText.x + 170, animationInputText.y, 1, 24, 0, 240, 0);
-		animationLoopCheckBox = new FlxUICheckBox(animationNameInputText.x + 170, animationNameInputText.y - 1, null, null, "Should it Loop?", 100);
+		animationInputText = new PsychUIInputText(15, 85, 80, '', 8);
+		animationNameInputText = new PsychUIInputText(15, 120, 150, '', 8);
+		animationIndicesInputText = new PsychUIInputText(15, 160, 250, '', 8);
+		animationFramerate = new PsychUINumericStepper(185, 85, 1, 24, 0, 240, 0);
+		animationLoopCheckBox = new PsychUICheckBox(185, 119, "Should it Loop?", 100);
 
-		animationDropDown = new FlxUIDropDownMenuCustom(15, animationInputText.y - 55, FlxUIDropDownMenuCustom.makeStrIdLabelArray([''], true), function(pressed:String) {
-			var selectedAnimation:Int = Std.parseInt(pressed);
+		animationDropDown = new PsychUIDropDownMenu(15, 30, [''], function(selectedAnimation:Int, pressed:String) {
 			var anim:AnimArray = char.animationsArray[selectedAnimation];
+			if(anim == null) return;
+
 			animationInputText.text = anim.anim;
 			animationNameInputText.text = anim.name;
 			animationLoopCheckBox.checked = anim.loop;
 			animationFramerate.value = anim.fps;
+			animationIndicesInputText.text = anim.indices != null ? anim.indices.join(',') : '';
+		}, 130);
 
-			var indicesStr:String = anim.indices.toString();
-			animationIndicesInputText.text = indicesStr.substr(1, indicesStr.length - 2);
-		});
-		animationDropDown.header.cameras = [camMenu];
-
-		var addUpdateButton:FlxButton = new FlxButton(70, animationIndicesInputText.y + 30, "Add/Update", function() {
+		var addUpdateButton:PsychUIButton = new PsychUIButton(70, 190, "Add/Update", function() {
 			var indices:Array<Int> = [];
 			var indicesStr:Array<String> = animationIndicesInputText.text.trim().split(',');
 			if(indicesStr.length > 1) {
@@ -940,7 +839,7 @@ class CharacterEditorState extends MusicBeatState
 			trace('Added/Updated animation: ' + animationInputText.text);
 		});
 
-		var removeButton:FlxButton = new FlxButton(180, animationIndicesInputText.y + 30, "Remove", function() {
+		var removeButton:PsychUIButton = new PsychUIButton(180, 190, "Remove", function() {
 			for (anim in char.animationsArray) {
 				if(animationInputText.text == anim.anim)
 				{
@@ -966,11 +865,11 @@ class CharacterEditorState extends MusicBeatState
 		});
 		reloadAnimList();
 
-		tab_group.add(new FlxText(animationDropDown.x, animationDropDown.y - 18, 0, 'Animations:'));
-		tab_group.add(new FlxText(animationInputText.x, animationInputText.y - 18, 0, 'Animation name:'));
-		tab_group.add(new FlxText(animationFramerate.x, animationFramerate.y - 18, 0, 'Framerate:'));
-		tab_group.add(new FlxText(animationNameInputText.x, animationNameInputText.y - 18, 0, 'Animation on .XML/.TXT file:'));
-		tab_group.add(new FlxText(animationIndicesInputText.x, animationIndicesInputText.y - 18, 0, 'ADVANCED - Animation Indices:'));
+		tab_group.add(new FlxText(15, 12, 0, 'Animations:'));
+		tab_group.add(new FlxText(15, 67, 0, 'Animation name:'));
+		tab_group.add(new FlxText(185, 67, 0, 'Framerate:'));
+		tab_group.add(new FlxText(15, 102, 0, 'Animation on .XML/.TXT file:'));
+		tab_group.add(new FlxText(15, 142, 0, 'ADVANCED - Animation Indices:'));
 
 		tab_group.add(animationInputText);
 		tab_group.add(animationNameInputText);
@@ -980,35 +879,28 @@ class CharacterEditorState extends MusicBeatState
 		tab_group.add(addUpdateButton);
 		tab_group.add(removeButton);
 		tab_group.add(animationDropDown);
-
-		for (i in tab_group.members)
-			i.cameras = [camMenu];
-
-		UI_characterbox.addGroup(tab_group);
 	}
 
-	override function getEvent(id:String, sender:Dynamic, data:Dynamic, ?params:Array<Dynamic>) {
-		if(id == FlxUIInputText.CHANGE_EVENT && (sender is FlxUIInputText)) {
-			if(sender == healthIconInputText) {
+	public function UIEvent(id:String, sender:Dynamic)
+	{
+		if(id == PsychUIInputText.CHANGE_EVENT)
+		{
+			if(sender == healthIconInputText)
+			{
 				leHealthIcon.changeIcon(healthIconInputText.text);
 				char.healthIcon = healthIconInputText.text;
 				updatePresence();
 			}
-			else if(sender == vocalsInputText)
-			{
-				char.vocalsFile = vocalsInputText.text;
-			}
-			else if(sender == imageInputText) {
-				char.imageFile = imageInputText.text;
-			}
-			else if(sender == noteskinText) {
-				char.noteskin = noteskinText.text;
-			}
-		} else if(id == FlxUINumericStepper.CHANGE_EVENT && (sender is FlxUINumericStepper)) {
-			if (sender == scaleStepper)
+			else if(sender == vocalsInputText) char.vocalsFile = vocalsInputText.text;
+			else if(sender == imageInputText) char.imageFile = imageInputText.text;
+			else if(sender == noteskinText) char.noteskin = noteskinText.text;
+		}
+		else if(id == PsychUINumericStepper.CHANGE_EVENT)
+		{
+			if(sender == scaleStepper)
 			{
 				reloadCharacterImage();
-				char.jsonScale = sender.value;
+				char.jsonScale = scaleStepper.value;
 				char.scale.set(char.jsonScale, char.jsonScale);
 				char.updateHitbox();
 				updatePointerPos();
@@ -1018,10 +910,6 @@ class CharacterEditorState extends MusicBeatState
 				char.positionArray[0] = positionXStepper.value;
 				char.x = char.positionArray[0] + OFFSET_X + 100;
 				updatePointerPos();
-			}
-			else if(sender == singDurationStepper)
-			{
-				char.singDuration = singDurationStepper.value;//ermm you forgot this??
 			}
 			else if(sender == positionYStepper)
 			{
@@ -1039,37 +927,12 @@ class CharacterEditorState extends MusicBeatState
 				char.cameraPosition[1] = positionCameraYStepper.value;
 				updatePointerPos();
 			}
-			else if(sender == drainAmountStepper)
-			{
-				char.drainAmount = drainAmountStepper.value;
-			}
-			else if(sender == minimumHealthStepper)
-			{
-				char.drainFloor = minimumHealthStepper.value;
-			}
-			else if(sender == shakeIntensityStepper)
-			{
-				char.shakeIntensity = shakeIntensityStepper.value;
-			}
-			else if(sender == shakeDurationStepper)
-			{
-				char.shakeDuration = shakeDurationStepper.value;
-			}
-			else if(sender == healthColorStepperR)
-			{
-				char.healthColorArray[0] = Math.round(healthColorStepperR.value);
-				if (barToUse == 1) healthBarBG.color = FlxColor.fromRGB(char.healthColorArray[0], char.healthColorArray[1], char.healthColorArray[2]);
-			}
-			else if(sender == healthColorStepperG)
-			{
-				char.healthColorArray[1] = Math.round(healthColorStepperG.value);
-				if (barToUse == 1) healthBarBG.color = FlxColor.fromRGB(char.healthColorArray[0], char.healthColorArray[1], char.healthColorArray[2]);
-			}
-			else if(sender == healthColorStepperB)
-			{
-				char.healthColorArray[2] = Math.round(healthColorStepperB.value);
-				if (barToUse == 1) healthBarBG.color = FlxColor.fromRGB(char.healthColorArray[0], char.healthColorArray[1], char.healthColorArray[2]);
-			}
+			else if(sender == singDurationStepper) char.singDuration = singDurationStepper.value;
+			else if(sender == drainAmountStepper) char.drainAmount = drainAmountStepper.value;
+			else if(sender == minimumHealthStepper) char.drainFloor = minimumHealthStepper.value;
+			else if(sender == shakeIntensityStepper) char.shakeIntensity = shakeIntensityStepper.value;
+			else if(sender == shakeDurationStepper) char.shakeDuration = shakeDurationStepper.value;
+			else if(sender == healthColorStepperR || sender == healthColorStepperG || sender == healthColorStepperB) applyHealthColor();
 			else if(sender == trailLengthStepper)
 			{
 				char.trailLength = Std.int(trailLengthStepper.value);
@@ -1077,20 +940,43 @@ class CharacterEditorState extends MusicBeatState
 			}
 			else if(sender == trailDelayStepper)
 			{
-				char.trailDelay = Std.int(sender.value);
+				char.trailDelay = Std.int(trailDelayStepper.value);
 				ghostChar.trailDelay = char.trailDelay;
 			}
 			else if(sender == trailAlphaStepper)
 			{
-				char.trailLength = Std.int(trailAlphaStepper.value);
+				char.trailAlpha = trailAlphaStepper.value;
 				ghostChar.trailAlpha = char.trailAlpha;
 			}
 			else if(sender == trailDiffStepper)
 			{
-				char.trailLength = Std.int(trailDiffStepper.value);
+				char.trailDiff = trailDiffStepper.value;
 				ghostChar.trailDiff = char.trailDiff;
 			}
 		}
+	}
+
+	function setMenuCamera(sprite:FlxSprite)
+	{
+		sprite.cameras = [camMenu];
+		if(Std.isOfType(sprite, FlxSpriteGroup))
+			for (member in (cast sprite:FlxSpriteGroup).members)
+				if(member != null) setMenuCamera(member);
+	}
+
+	function applyHealthColor()
+	{
+		char.healthColorArray[0] = Math.round(healthColorStepperR.value);
+		char.healthColorArray[1] = Math.round(healthColorStepperG.value);
+		char.healthColorArray[2] = Math.round(healthColorStepperB.value);
+		healthBarBG.color = FlxColor.fromRGB(char.healthColorArray[0], char.healthColorArray[1], char.healthColorArray[2]);
+	}
+
+	function blockBehindDropDown(box:PsychUIBox, tabName:String, dropDown:PsychUIDropDownMenu)
+	{
+		var open:Bool = PsychUIInputText.focusOn == dropDown;
+		for (member in box.getTab(tabName).menu.members)
+			if(member != dropDown) member.active = !open;
 	}
 
 	function reloadCharacterImage()
@@ -1230,7 +1116,7 @@ class CharacterEditorState extends MusicBeatState
 	function reloadCharacterOptions() {
 		if(UI_characterbox != null) {
 			imageInputText.text = char.imageFile;
-			if (char.noteskin != null) noteskinText.text = char.noteskin;
+			noteskinText.text = char.noteskin != null ? char.noteskin : '';
 			healthIconInputText.text = char.healthIcon;
 			vocalsInputText.text = char.vocalsFile != null ? char.vocalsFile : '';
 			singDurationStepper.value = char.singDuration;
@@ -1294,7 +1180,9 @@ class CharacterEditorState extends MusicBeatState
 		for (anim in animList) animationList.push(anim.anim);
 		if(animationList.length < 1) animationList.push('NO ANIMATIONS'); //Prevents crash
 
-		animationDropDown.setData(FlxUIDropDownMenuCustom.makeStrIdLabelArray(animationList, true));
+		animationDropDown.list = animationList;
+		setMenuCamera(animationDropDown);
+		animationDropDown.selectedIndex = 0;
 	}
 
 	function reloadCharacterDropDown() {
@@ -1309,8 +1197,9 @@ class CharacterEditorState extends MusicBeatState
 						characterList.push(charToCheck);
 				}
 
-		if(characterList.length < 1) characterList.push('');
-		charDropDown.setData(FlxUIDropDownMenuCustom.makeStrIdLabelArray(characterList, true));
+		if(!characterList.contains(_char)) characterList.push(_char);
+		charDropDown.list = characterList;
+		setMenuCamera(charDropDown);
 		charDropDown.selectedLabel = _char;
 	}
 
@@ -1336,15 +1225,17 @@ class CharacterEditorState extends MusicBeatState
 		if (FlxG.mouse.justPressed) FlxG.sound.play(Paths.sound('click'));
 		MusicBeatState.camBeat = FlxG.camera;
 
-		var inputTexts:Array<FlxUIInputText> = [animationInputText, imageInputText, healthIconInputText, animationNameInputText, animationIndicesInputText, noteskinText];
-		for (i in 0...inputTexts.length) {
-			if(inputTexts[i].hasFocus) {
-				FlxG.sound.muteKeys = [];
-				FlxG.sound.volumeDownKeys = [];
-				FlxG.sound.volumeUpKeys = [];
-				super.update(elapsed);
-				return;
-			}
+		blockBehindDropDown(UI_box, 'Settings', charDropDown);
+		blockBehindDropDown(UI_characterbox, 'Animations', animationDropDown);
+		UI_characterbox.disableupdate = PsychUIInputText.focusOn == charDropDown;
+
+		if(PsychUIInputText.focusOn != null)
+		{
+			FlxG.sound.muteKeys = [];
+			FlxG.sound.volumeDownKeys = [];
+			FlxG.sound.volumeUpKeys = [];
+			super.update(elapsed);
+			return;
 		}
 		FlxG.sound.muteKeys = TitleState.muteKeys;
 		FlxG.sound.volumeDownKeys = TitleState.volumeDownKeys;
@@ -1361,153 +1252,151 @@ class CharacterEditorState extends MusicBeatState
 			updateText();
 		}
 
-		if(!charDropDown.dropPanel.visible) {
-			if (FlxG.keys.justPressed.ESCAPE) {
-				if(goToPlayState) {
-					FlxG.switchState(PlayState.new);
-				} else {
-					FlxG.switchState(editors.MasterEditorMenu.new);
-					FlxG.sound.playMusic(Paths.music('freakyMenu-' + ClientPrefs.daMenuMusic));
-				}
-				FlxG.mouse.visible = false;
-				if (music != null && music.music != null) music.destroy();
-				return;
+		if (FlxG.keys.justPressed.ESCAPE) {
+			if(goToPlayState) {
+				FlxG.switchState(PlayState.new);
+			} else {
+				FlxG.switchState(editors.MasterEditorMenu.new);
+				FlxG.sound.playMusic(Paths.music('freakyMenu-' + ClientPrefs.daMenuMusic));
 			}
+			FlxG.mouse.visible = false;
+			if (music != null && music.music != null) music.destroy();
+			return;
+		}
 
-			if (FlxG.keys.justPressed.R) {
-				FlxG.camera.zoom = 1;
-			}
+		if (FlxG.keys.justPressed.R) {
+			FlxG.camera.zoom = 1;
+		}
 
-			var shiftMult:Float = 1;
-			var shiftMultBig:Float = 1;
-			if(FlxG.keys.pressed.SHIFT)
+		var shiftMult:Float = 1;
+		var shiftMultBig:Float = 1;
+		if(FlxG.keys.pressed.SHIFT)
+		{
+			shiftMult = 4;
+			shiftMultBig = 10;
+		}
+
+		if (FlxG.keys.pressed.E && FlxG.camera.zoom < 3) {
+			FlxG.camera.zoom += elapsed * FlxG.camera.zoom * shiftMult;
+			if(FlxG.camera.zoom > 3) FlxG.camera.zoom = 3;
+		}
+		if (FlxG.keys.pressed.Q && FlxG.camera.zoom > 0.1) {
+			FlxG.camera.zoom -= elapsed * FlxG.camera.zoom * shiftMult;
+			if(FlxG.camera.zoom < 0.1) FlxG.camera.zoom = 0.1;
+		}
+
+		if (FlxG.keys.pressed.I || FlxG.keys.pressed.J || FlxG.keys.pressed.K || FlxG.keys.pressed.L)
+		{
+			var addToCam:Float = 500 * elapsed * shiftMult;
+
+			if (FlxG.keys.pressed.I)
+				camFollow.y -= addToCam;
+			else if (FlxG.keys.pressed.K)
+				camFollow.y += addToCam;
+
+			if (FlxG.keys.pressed.J)
+				camFollow.x -= addToCam;
+			else if (FlxG.keys.pressed.L)
+				camFollow.x += addToCam;
+		}
+
+		var txt = 'ERROR: No Animation Found';
+		var clr = FlxColor.RED;
+
+		if(char.animationsArray.length > 0) {
+			if(FlxG.keys.pressed.A || FlxG.keys.pressed.D)
 			{
-				shiftMult = 4;
-				shiftMultBig = 10;
+				holdingFrameTime += elapsed;
+				if(holdingFrameTime > 0.5) holdingFrameElapsed += elapsed;
 			}
+			else holdingFrameTime = 0;
 
-			if (FlxG.keys.pressed.E && FlxG.camera.zoom < 3) {
-				FlxG.camera.zoom += elapsed * FlxG.camera.zoom * shiftMult;
-				if(FlxG.camera.zoom > 3) FlxG.camera.zoom = 3;
-			}
-			if (FlxG.keys.pressed.Q && FlxG.camera.zoom > 0.1) {
-				FlxG.camera.zoom -= elapsed * FlxG.camera.zoom * shiftMult;
-				if(FlxG.camera.zoom < 0.1) FlxG.camera.zoom = 0.1;
-			}
+			if(FlxG.keys.justPressed.W) curAnim--;
+			else if(FlxG.keys.justPressed.S) curAnim++;
 
-			if (FlxG.keys.pressed.I || FlxG.keys.pressed.J || FlxG.keys.pressed.K || FlxG.keys.pressed.L)
+			if (curAnim < 0)
+				curAnim = char.animationsArray.length - 1;
+
+			if (curAnim >= char.animationsArray.length)
+				curAnim = 0;
+
+			if (FlxG.keys.justPressed.S || FlxG.keys.justPressed.W || FlxG.keys.justPressed.SPACE)
 			{
-				var addToCam:Float = 500 * elapsed * shiftMult;
+				char.playAnim(animList[curAnim].anim, true);
+				updateText();
+			}
+			if (FlxG.keys.justPressed.T)
+			{
+				char.animationsArray[curAnim].offsets = [0, 0];
 
-				if (FlxG.keys.pressed.I)
-					camFollow.y -= addToCam;
-				else if (FlxG.keys.pressed.K)
-					camFollow.y += addToCam;
-
-				if (FlxG.keys.pressed.J)
-					camFollow.x -= addToCam;
-				else if (FlxG.keys.pressed.L)
-					camFollow.x += addToCam;
+				char.addOffset(char.animationsArray[curAnim].anim, char.animationsArray[curAnim].offsets[0], char.animationsArray[curAnim].offsets[1]);
+				updateText();
 			}
 
-			var txt = 'ERROR: No Animation Found';
-			var clr = FlxColor.RED;
+			var controlArray:Array<Bool> = [FlxG.keys.justPressed.LEFT, FlxG.keys.justPressed.RIGHT, FlxG.keys.justPressed.UP, FlxG.keys.justPressed.DOWN];
 
-			if(char.animationsArray.length > 0) {
-				if(FlxG.keys.pressed.A || FlxG.keys.pressed.D)
-				{
-					holdingFrameTime += elapsed;
-					if(holdingFrameTime > 0.5) holdingFrameElapsed += elapsed;
-				}
-				else holdingFrameTime = 0;
+			for (i in 0...controlArray.length) {
+				if(controlArray[i]) {
+					var holdShift = FlxG.keys.pressed.SHIFT;
+					var multiplier = 1;
+					if (holdShift)
+						multiplier = 10;
 
-				if(FlxG.keys.justPressed.W) curAnim--;
-				else if(FlxG.keys.justPressed.S) curAnim++;
+					var arrayVal = 0;
+					if(i > 1) arrayVal = 1;
 
-				if (curAnim < 0)
-					curAnim = char.animationsArray.length - 1;
-
-				if (curAnim >= char.animationsArray.length)
-					curAnim = 0;
-
-				if (FlxG.keys.justPressed.S || FlxG.keys.justPressed.W || FlxG.keys.justPressed.SPACE)
-				{
-					char.playAnim(animList[curAnim].anim, true);
-					updateText();
-				}
-				if (FlxG.keys.justPressed.T)
-				{
-					char.animationsArray[curAnim].offsets = [0, 0];
+					var negaMult:Int = 1;
+					if(i % 2 == 1) negaMult = -1;
+					char.animationsArray[curAnim].offsets[arrayVal] += negaMult * multiplier;
 
 					char.addOffset(char.animationsArray[curAnim].anim, char.animationsArray[curAnim].offsets[0], char.animationsArray[curAnim].offsets[1]);
+
+					char.playAnim(char.animationsArray[curAnim].anim, false);
 					updateText();
 				}
-
-				var controlArray:Array<Bool> = [FlxG.keys.justPressed.LEFT, FlxG.keys.justPressed.RIGHT, FlxG.keys.justPressed.UP, FlxG.keys.justPressed.DOWN];
-
-				for (i in 0...controlArray.length) {
-					if(controlArray[i]) {
-						var holdShift = FlxG.keys.pressed.SHIFT;
-						var multiplier = 1;
-						if (holdShift)
-							multiplier = 10;
-
-						var arrayVal = 0;
-						if(i > 1) arrayVal = 1;
-
-						var negaMult:Int = 1;
-						if(i % 2 == 1) negaMult = -1;
-						char.animationsArray[curAnim].offsets[arrayVal] += negaMult * multiplier;
-
-						char.addOffset(char.animationsArray[curAnim].anim, char.animationsArray[curAnim].offsets[0], char.animationsArray[curAnim].offsets[1]);
-
-						char.playAnim(char.animationsArray[curAnim].anim, false);
-						updateText();
-					}
-				}
-				var frames:Int = -1;
-				var length:Int = -1;
-				if (!char.isAnimateAtlas && char.animation.curAnim != null) {
-					frames = char.animation.curAnim.curFrame;
-					length = char.animation.curAnim.numFrames;
-				} else if (char.isAnimateAtlas && char.atlas.anim != null) {
-					final curAnim = char.atlas.anim.curAnim;
-					if (curAnim != null) {
-						frames = curAnim.curFrame;
-						length = curAnim.numFrames;
-					}
-				}
-
-				if(length >= 0)
-				{
-					if(FlxG.keys.justPressed.A || FlxG.keys.justPressed.D || holdingFrameTime > 0.5)
-					{
-						var isLeft = false;
-						if((holdingFrameTime > 0.5 && FlxG.keys.pressed.A) || FlxG.keys.justPressed.A) isLeft = true;
-						char.animPaused = true;
-
-						if(holdingFrameTime <= 0.5 || holdingFrameElapsed > 0.1)
-						{
-							frames = FlxMath.wrap(frames + Std.int(isLeft ? -shiftMult : shiftMult), 0, length-1);
-							if(!char.isAnimateAtlas) char.animation.curAnim.curFrame = frames;
-							else char.atlas.anim.curAnim.curFrame = frames;
-							holdingFrameElapsed -= 0.1;
-						}
-					}
-
-					txt = 'Frames: ( $frames / ${length-1} )';
-					clr = FlxColor.WHITE;
+			}
+			var frames:Int = -1;
+			var length:Int = -1;
+			if (!char.isAnimateAtlas && char.animation.curAnim != null) {
+				frames = char.animation.curAnim.curFrame;
+				length = char.animation.curAnim.numFrames;
+			} else if (char.isAnimateAtlas && char.atlas.anim != null) {
+				final curAnim = char.atlas.anim.curAnim;
+				if (curAnim != null) {
+					frames = curAnim.curFrame;
+					length = curAnim.numFrames;
 				}
 			}
-			if(txt != frameAdvanceText.text) frameAdvanceText.text = txt;
-			frameAdvanceText.color = clr;
 
-			// OTHER CONTROLS
-			if(FlxG.keys.justPressed.F1 || (helpBg.visible && FlxG.keys.justPressed.ESCAPE))
+			if(length >= 0)
 			{
-				helpBg.visible = !helpBg.visible;
-				helpTexts.visible = helpBg.visible;
+				if(FlxG.keys.justPressed.A || FlxG.keys.justPressed.D || holdingFrameTime > 0.5)
+				{
+					var isLeft = false;
+					if((holdingFrameTime > 0.5 && FlxG.keys.pressed.A) || FlxG.keys.justPressed.A) isLeft = true;
+					char.animPaused = true;
+
+					if(holdingFrameTime <= 0.5 || holdingFrameElapsed > 0.1)
+					{
+						frames = FlxMath.wrap(frames + Std.int(isLeft ? -shiftMult : shiftMult), 0, length-1);
+						if(!char.isAnimateAtlas) char.animation.curAnim.curFrame = frames;
+						else char.atlas.anim.curAnim.curFrame = frames;
+						holdingFrameElapsed -= 0.1;
+					}
+				}
+
+				txt = 'Frames: ( $frames / ${length-1} )';
+				clr = FlxColor.WHITE;
 			}
+		}
+		if(txt != frameAdvanceText.text) frameAdvanceText.text = txt;
+		frameAdvanceText.color = clr;
+
+		// OTHER CONTROLS
+		if(FlxG.keys.justPressed.F1 || (helpBg.visible && FlxG.keys.justPressed.ESCAPE))
+		{
+			helpBg.visible = !helpBg.visible;
+			helpTexts.visible = helpBg.visible;
 		}
 		ghostChar.setPosition(char.x, char.y);
 		super.update(elapsed);
@@ -1585,16 +1474,6 @@ class CharacterEditorState extends MusicBeatState
 			_file.addEventListener(IOErrorEvent.IO_ERROR, onSaveError);
 			_file.save(data, _char + ".json");
 		}
-	}
-
-	function ClipboardAdd(prefix:String = ''):String {
-		if(prefix.toLowerCase().endsWith('v')) //probably copy paste attempt
-		{
-			prefix = prefix.substring(0, prefix.length-1);
-		}
-
-		var text:String = prefix + Clipboard.text.replace('\n', '');
-		return text;
 	}
 
 	override public function onFocusLost():Void
