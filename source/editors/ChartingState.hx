@@ -2449,7 +2449,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     };
 
     idleMusicCheck = new PsychUICheckBox(metronomeOffsetStepper.x + 90, metronomeOffsetStepper.y - 20, "Idle Music", 100);
-    if (chartEditorSave.data.idleMusicAllowed == null) chartEditorSave.data.idleMusicAllowed = true;
+    if (chartEditorSave.data.idleMusicAllowed == null) chartEditorSave.data.idleMusicAllowed = false;
     idleMusicCheck.checked = chartEditorSave.data.idleMusicAllowed;
     idleMusicCheck.onClick = function() {
       chartEditorSave.data.idleMusicAllowed = idleMusicCheck.checked;
