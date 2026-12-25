@@ -387,11 +387,11 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     add(bg);
 		changeTheme(chartEditorSave.data.theme != null ? chartEditorSave.data.theme : DEFAULT, false);
 
-    lilStage = new FlxSprite(32, 432).loadGraphic(Paths.image("chartEditor/lilStage"));
+    lilStage = new FlxSprite(15, 432).loadGraphic(Paths.image("chartEditor/lilStage"));
     lilStage.scrollFactor.set();
     add(lilStage);
 
-    lilBf = new FlxSprite(32, 432).loadGraphic(Paths.image("chartEditor/lilBf"), true, 300, 256);
+    lilBf = new FlxSprite(15, 432).loadGraphic(Paths.image("chartEditor/lilBf"), true, 300, 256);
     lilBf.animation.add("idle", [0, 1], 12, true);
     lilBf.animation.add("0", [3, 4, 5], 12, false);
     lilBf.animation.add("1", [6, 7, 8], 12, false);
@@ -405,7 +405,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     lilBf.scrollFactor.set();
     add(lilBf);
 
-    lilOpp = new FlxSprite(32, 432).loadGraphic(Paths.image("chartEditor/lilOpp"), true, 300, 256);
+    lilOpp = new FlxSprite(15, 432).loadGraphic(Paths.image("chartEditor/lilOpp"), true, 300, 256);
     lilOpp.animation.add("idle", [0, 1], 12, true);
     lilOpp.animation.add("0", [3, 4, 5], 12, false);
     lilOpp.animation.add("1", [6, 7, 8], 12, false);
@@ -837,7 +837,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     });
 
     var reloadSongJson:PsychUIButton = new PsychUIButton(reloadSong.x, saveButton.y + 30, "Reload JSON", function() {
-      openSubState(new Prompt('This action will clear current progress.\n\nProceed?', function() {
+      openSubState(new Prompt('This will clear unsaved progress!\n\nAre you sure?', function() {
         loadJson(_song.song.toLowerCase(), difficulty);
       }, null, ignoreWarnings));
     });
@@ -876,13 +876,13 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     });
 
     var clear_events:PsychUIButton = new PsychUIButton(180, 280, 'Clear events', function() {
-      openSubState(new Prompt('This action will clear current progress.\n\nProceed?', clearEvents, null, ignoreWarnings));
+      openSubState(new Prompt('This will clear unsaved progress!\n\nAre you sure?', clearEvents, null, ignoreWarnings));
     });
     clear_events.normalStyle.bgColor = FlxColor.RED.getDarkened(0.4);
     clear_events.normalStyle.textColor = FlxColor.WHITE;
 
     var clear_notes:PsychUIButton = new PsychUIButton(clear_events.x, clear_events.y + 30, 'Clear notes', function() {
-      openSubState(new Prompt('This action will clear current progress.\n\nProceed?', function() {
+      openSubState(new Prompt('This will clear unsaved progress!\n\nAre you sure?', function() {
         for (sec in 0..._song.notes.length)
         {
           _song.notes[sec].sectionNotes = [];
@@ -1098,7 +1098,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
     fD.onOpen.add(f -> {
       // Kinda stupid but it works
-      openSubState(new Prompt('This action will clear current progress.\n\nProceed?', function() {
+      openSubState(new Prompt('This action will clear unsaved progress.\n\nAre you sure?', function() {
         try
         {
           var wrapper:SwagSong = Song.parseJSON(f);
@@ -3043,7 +3043,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
           return;
         }
         else
-          openSubState(new Prompt('WARNING! This action will clear unsaved progress.\n\nProceed?', function() FlxG.switchState(editors.MasterEditorMenu.new),
+          openSubState(new Prompt("This will clear unsaved progress!\n\nAre you sure?", function() FlxG.switchState(editors.MasterEditorMenu.new),
             null, ignoreWarnings));
       }
 
