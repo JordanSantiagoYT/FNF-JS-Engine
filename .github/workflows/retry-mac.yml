@@ -1,0 +1,27 @@
+# This workflow automatically restarts macOS compilation whenever it fails due to not finding a runner, up to 5 times.
+
+name: Retry unacquired macOS job
+
+on:
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 5
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      - run: |
+          unacquired=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" \
+            --jq '[.jobs[] | select(.name == "buildMacUniversal" and .conclusion != "success" and (.steps | length) == 0)] | length')
+          if [ "$unacquired" -gt 0 ]; then
+            gh run rerun "$RUN_ID" --failed
+          fi
