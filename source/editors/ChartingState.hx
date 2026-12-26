@@ -2772,6 +2772,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
   var vortexKeys:Array<FlxKey> = [
     ONE, TWO, THREE, FOUR, FIVE, SIX, SEVEN, EIGHT
   ];
+  var noKeys:Array<Dynamic> = [];
 
   override function update(elapsed:Float)
   {
@@ -2973,9 +2974,18 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     }
 
     var blockInput:Bool = false;
-    if (PsychUIInputText.focusOn != null) blockInput = true;
-    else
+    if (PsychUIInputText.focusOn != null) {
+      FlxG.sound.muteKeys = noKeys;
+      FlxG.sound.volumeDownKeys = noKeys;
+      FlxG.sound.volumeUpKeys = noKeys;
+      blockInput = true;
+    }
+    else {
+      FlxG.sound.muteKeys = TitleState.muteKeys;
+      FlxG.sound.volumeDownKeys = TitleState.volumeDownKeys;
+      FlxG.sound.volumeUpKeys = TitleState.volumeUpKeys;
       blockInput = false;
+    }
 
     if (PsychUIInputText.focusOn == null) // If not typing anything
     {
