@@ -20,8 +20,10 @@ jobs:
       RUN_ID: ${{ github.event.workflow_run.id }}
     steps:
       - run: |
-          unacquired=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" \
-            --jq '[.jobs[] | select(.name == "buildMacUniversal" and .conclusion != "success" and (.steps | length) == 0)] | length')
-          if [ "$unacquired" -gt 0 ]; then
+          job_id=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" \
+            --jq '.jobs[] | select(.name == "buildMacUniversal" and .conclusion != "success") | .id')
+          [ -n "$job_id" ] || exit 0
+          if gh api "repos/$GH_REPO/check-runs/$job_id/annotations" --jq '.[].message' \
+              | grep -q "was not acquired by Runner"; then
             gh run rerun "$RUN_ID" --failed
           fi
