@@ -23,11 +23,6 @@ import openfl.utils.ByteArray;
 import shaders.RGBPalette.RGBShaderReference;
 import shaders.RGBPalette;
 
-typedef SelectedNoteData =
-{
-  note:Note,
-  group:FlxTypedGroup<Note>
-}
 
 // I kinda wanna do something with these eventually, but idk yet
 typedef UndoStruct =
@@ -260,7 +255,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
   /*
    * WILL BE THE CURRENT / LAST PLACED NOTE
   **/
-  var curSelectedNote:Array<Dynamic> = null;
+  var curSelectedNote(default, set):Array<Dynamic> = null;
+  var curSelectedSprite:Note = null;
 
   var playbackSpeed:Float = 1;
 
@@ -1219,15 +1215,15 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
   {
     final tab_group_section = UI_box.getTab('Section').menu;
 
-    check_mustHitSection = new PsychUICheckBox(10, 15, "Must hit section");
+    check_mustHitSection = new PsychUICheckBox(10, 15, "Must Hit Section");
     check_mustHitSection.name = 'check_mustHit';
     check_mustHitSection.checked = _song.notes[curSec] != null ? _song.notes[curSec].mustHitSection : true;
 
-    check_gfSection = new PsychUICheckBox(10, check_mustHitSection.y + 22, "GF section", 100);
+    check_gfSection = new PsychUICheckBox(10, check_mustHitSection.y + 22, "GF Section", 100);
     check_gfSection.name = 'check_gf';
     check_gfSection.checked = (_song.notes[curSec] != null ? _song.notes[curSec].gfSection : false);
 
-    check_altAnim = new PsychUICheckBox(check_gfSection.x + 120, check_mustHitSection.y, "Alt Animation", 100);
+    check_altAnim = new PsychUICheckBox(check_gfSection.x + 120, check_mustHitSection.y, "Alt Anim.", 100);
     check_altAnim.checked = (_song.notes[curSec] != null ? _song.notes[curSec].altAnim : false);
 
     stepperBeats = new PsychUINumericStepper(10, 100, 1, 4, 1, 8192, 2); // idk why youd need 8k beats in a single section but ok i guess??
@@ -1236,7 +1232,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     blockPressWhileTypingOnStepper.push(stepperBeats);
     check_altAnim.name = 'check_altAnim';
 
-    check_crossFade = new PsychUICheckBox(check_gfSection.x + 120, check_gfSection.y, "Cross Fade", 100);
+    check_crossFade = new PsychUICheckBox(check_gfSection.x + 120, check_gfSection.y, "Crossfade", 100);
     check_crossFade.checked = _song.notes[curSec].crossFade;
     check_crossFade.name = 'check_crossFade';
 
@@ -1336,6 +1332,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
           --i;
         }
       }
+
+      forceDataUpdate = true;
       updateGrid(false);
       updateNoteUI();
     });
@@ -1411,14 +1409,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
       for (note in _song.notes[curSec].sectionNotes)
       {
         var boob = note[1];
-        if (boob > 3)
-        {
-          boob -= 4;
-        }
-        else
-        {
-          boob += 4;
-        }
+        boob += (boob > 3 ? -4 : 4);
 
         var copiedNote:Array<Dynamic> = [note[0], boob, note[2], note[3]];
         duetNotes.push(copiedNote);
@@ -1429,6 +1420,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         _song.notes[curSec].sectionNotes.push(i);
       }
 
+      forceDataUpdate = true;
       updateGrid(false);
     });
     var mirrorButton:PsychUIButton = new PsychUIButton(duetButton.x + 100, duetButton.y, "Mirror Notes", function() {
@@ -1462,6 +1454,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         }
       }
 
+      forceDataUpdate = true;
       updateGrid(false);
       updateNoteUI();
     });
@@ -1484,6 +1477,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         }
       }
 
+      forceDataUpdate = true;
       updateGrid(false);
       updateNoteUI();
     });
@@ -1495,27 +1489,24 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     var stepperSectionJump:PsychUINumericStepper = new PsychUINumericStepper(clearSectionButton.x, clearSectionButton.y + 30, 1, 0, 0, 999999, 0);
     blockPressWhileTypingOnStepper.push(stepperSectionJump);
 
-    var jumpSection:PsychUIButton = new PsychUIButton(clearSectionButton.x, stepperSectionJump.y + 20, "Jump Section", function() {
+    var jumpSection:PsychUIButton = new PsychUIButton(clearSectionButton.x, stepperSectionJump.y + 20, "Go to Section", function() {
       var value:Int = Std.int(stepperSectionJump.value);
       changeSection(value);
     });
 
-    var CopyNextSectionCount:PsychUINumericStepper = new PsychUINumericStepper(jumpSection.x, jumpSection.y + 60, 1, 1, -16384, 16384, 0);
+    var CopyNextSectionCount:PsychUINumericStepper = new PsychUINumericStepper(jumpSection.x, jumpSection.y + 60, 1, 1, 0, 16384, 0);
     blockPressWhileTypingOnStepper.push(CopyNextSectionCount);
 
-    CopyLastSectionCount = new PsychUINumericStepper(CopyNextSectionCount.x + 100, CopyNextSectionCount.y, 1, 1, -16384, 16384, 0);
+    CopyLastSectionCount = new PsychUINumericStepper(CopyNextSectionCount.x + 100, CopyNextSectionCount.y, 1, 1, 0, 16384, 0);
     blockPressWhileTypingOnStepper.push(CopyLastSectionCount);
 
-    CopyFutureSectionCount = new PsychUINumericStepper(CopyLastSectionCount.x + 70, CopyLastSectionCount.y, 1, 1, -16384, 16384, 0);
+    CopyFutureSectionCount = new PsychUINumericStepper(CopyLastSectionCount.x + 70, CopyLastSectionCount.y, 1, 1, 0, 16384, 0);
     blockPressWhileTypingOnStepper.push(CopyFutureSectionCount);
 
-    CopyLoopCount = new PsychUINumericStepper(CopyFutureSectionCount.x - 60, CopyLastSectionCount.y + 40, 1, 1, -16384, 16384, 0);
+    CopyLoopCount = new PsychUINumericStepper(CopyLastSectionCount.x, CopyLastSectionCount.y + 40, 1, 1, 0, 16384, 0);
     blockPressWhileTypingOnStepper.push(CopyLoopCount);
 
-    copyMultiSectButton = new PsychUIButton(CopyFutureSectionCount.x + 20, CopyLastSectionCount.y + 40,
-      "Copy from the last " + Std.int(CopyLastSectionCount.value)
-      + " to the next " + Std.int(CopyFutureSectionCount.value) + " sections, "
-      + Std.int(CopyLoopCount.value) + " times",
+    copyMultiSectButton = new PsychUIButton(CopyFutureSectionCount.x, CopyLastSectionCount.y + 40, "Repeat",
       function() {
         var swapNotes:Bool = FlxG.keys.pressed.CONTROL;
         var value1:Int = Std.int(CopyLastSectionCount.value);
@@ -1585,22 +1576,14 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
             addSection(getSectionBeats());
           }
           changeSection(curSec + 1, true, false);
-
-		  /*
-          trace('Loops Remaining: '
-            + (value2 - i)
-            + ', current note count: '
-            + FlxStringUtil.formatMoney(CoolUtil.getNoteAmount(_song), false)
-            + ' Notes');
-		  */
         }
         changeSection(curSec); // refresh the grid
       });
     copyMultiSectButton.normalStyle.bgColor = FlxColor.BLUE.getDarkened(0.4);
     copyMultiSectButton.normalStyle.textColor = FlxColor.WHITE;
-    copyMultiSectButton.resize(Std.int(copyMultiSectButton.width), Std.int(copyMultiSectButton.height));
+    copyMultiSectButton.resize(70, 20);
 
-    var copyNextButton:PsychUIButton = new PsychUIButton(CopyNextSectionCount.x, CopyNextSectionCount.y + 20, "Copy to the next..", function() {
+    var copyNextButton:PsychUIButton = new PsychUIButton(CopyNextSectionCount.x, CopyNextSectionCount.y + 20, "Copy to next..", function() {
       var swapNotes:Bool = FlxG.keys.pressed.CONTROL;
       var value:Int = Std.int(CopyNextSectionCount.value);
       if (value == 0 || (!check_notesSec.checked && !check_eventsSec.checked))
@@ -1682,53 +1665,52 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     copyNextButton.normalStyle.bgColor = FlxColor.CYAN.getDarkened(0.4);
     copyNextButton.normalStyle.textColor = FlxColor.WHITE;
 
-    deleteSecStart = new PsychUINumericStepper(copyMultiSectButton.x + 80, CopyLastSectionCount.y, 1, 1, -16384, 16384, 0);
+    deleteSecStart = new PsychUINumericStepper(copyMultiSectButton.x + 80, CopyLastSectionCount.y, 1, 1, 0, 16384, 0);
     blockPressWhileTypingOnStepper.push(deleteSecStart);
 
-    deleteSecEnd = new PsychUINumericStepper(deleteSecStart.x + 60, CopyLastSectionCount.y, 1, 1, -16384, 16384, 0);
+    deleteSecEnd = new PsychUINumericStepper(deleteSecStart.x + 80, CopyLastSectionCount.y, 1, 1, 0, 16384, 0);
     blockPressWhileTypingOnStepper.push(deleteSecEnd);
 
-    deleteSections = new PsychUIButton(deleteSecStart.x
-      + 30, CopyLastSectionCount.y
-      + 40,
-      "Delete sections "
-      + Std.int(deleteSecStart.value)
-      + " to "
-      + Std.int(deleteSecEnd.value), function() {
-        var startSec:Int = Std.int(deleteSecStart.value);
-        var endSec:Int = Std.int(deleteSecEnd.value);
-        var sectionsToDelete:Int = endSec - startSec;
-        if (sectionsToDelete < 0)
-        {
-          return;
-        }
-        saveUndo(_song); // I don't even know why.
+    deleteSections = new PsychUIButton(deleteSecStart.x, CopyLastSectionCount.y + 40, "Delete...", function() {
+      var startSec:Int = Std.int(deleteSecStart.value);
+      var endSec:Int = Std.int(deleteSecEnd.value);
+      var sectionsToDelete:Int = endSec - startSec;
+      if (sectionsToDelete < 0)
+      {
+        return;
+      }
+      saveUndo(_song); // I don't even know why.
 
-        var deleteBfNotes:Bool = FlxG.keys.pressed.SHIFT;
-        var deleteOppNotes:Bool = FlxG.keys.pressed.CONTROL;
+      var deleteBfNotes:Bool = FlxG.keys.pressed.SHIFT;
+      var deleteOppNotes:Bool = FlxG.keys.pressed.CONTROL;
 
-        for (i in 0...sectionsToDelete)
-        {
-          if (_song.notes[startSec + i] != null
-            && _song.notes[startSec + i].sectionNotes != null) if (!deleteBfNotes && !deleteOppNotes) _song.notes[startSec + i].sectionNotes = [];
-            else
+      for (i in 0...sectionsToDelete)
+      {
+        if (_song.notes[startSec + i] != null
+          && _song.notes[startSec + i].sectionNotes != null) if (!deleteBfNotes && !deleteOppNotes) _song.notes[startSec + i].sectionNotes = [];
+          else
+          {
+            var b = _song.notes[startSec + i].sectionNotes.length - 1;
+            while (b >= 0)
             {
-              var b = _song.notes[startSec + i].sectionNotes.length - 1;
-              while (b >= 0)
-              {
-                var note = _song.notes[startSec + i].sectionNotes[b];
-                if (note != null
-                  && deleteBfNotes
-                  && (note[1] < 4 ? _song.notes[startSec + i].mustHitSection : !_song.notes[startSec + i].mustHitSection))
-                  _song.notes[startSec + i].sectionNotes.remove(note);
-                if (note != null
-                  && deleteOppNotes
-                  && (note[1] < 4 ? !_song.notes[startSec + i].mustHitSection : _song.notes[startSec + i].mustHitSection))
-                  _song.notes[startSec + i].sectionNotes.remove(note);
-                b--;
-              }
+              var note = _song.notes[startSec + i].sectionNotes[b];
+              if (note != null
+                && deleteBfNotes
+                && (note[1] < 4 ? _song.notes[startSec + i].mustHitSection : !_song.notes[startSec + i].mustHitSection))
+                _song.notes[startSec + i].sectionNotes.remove(note);
+              if (note != null
+                && deleteOppNotes
+                && (note[1] < 4 ? !_song.notes[startSec + i].mustHitSection : _song.notes[startSec + i].mustHitSection))
+                _song.notes[startSec + i].sectionNotes.remove(note);
+              b--;
             }
-        }
+          }
+      }
+
+      if (startSec <= curSec && curSec <= endSec) //Current section fell into the range of the deleted sections, refresh the grid
+        updateGrid();
+
+      forceDataUpdate = true;
     });
     deleteSections.normalStyle.bgColor = FlxColor.YELLOW.getDarkened(0.4);
     deleteSections.normalStyle.textColor = FlxColor.WHITE;
@@ -1749,10 +1731,15 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     tab_group_section.add(clearLeftSectionButton);
     tab_group_section.add(copyNextButton);
     tab_group_section.add(CopyNextSectionCount);
+    tab_group_section.add(new FlxText(CopyLastSectionCount.x, CopyNextSectionCount.y - 15, 0, 'From Last:'));
     tab_group_section.add(CopyLastSectionCount);
+    tab_group_section.add(new FlxText(CopyFutureSectionCount.x, CopyFutureSectionCount.y - 15, 0, 'To Next:'));
     tab_group_section.add(CopyFutureSectionCount);
+    tab_group_section.add(new FlxText(CopyLoopCount.x, CopyLoopCount.y - 15, 0, 'Times:'));
     tab_group_section.add(CopyLoopCount);
+    tab_group_section.add(new FlxText(deleteSecStart.x, deleteSecStart.y - 15, 0, 'Delete'));
     tab_group_section.add(deleteSecStart);
+    tab_group_section.add(new FlxText(deleteSecEnd.x, deleteSecEnd.y - 15, 0, 'to'));
     tab_group_section.add(deleteSecEnd);
     tab_group_section.add(clearSectionButton);
     tab_group_section.add(check_notesSec);
@@ -2735,7 +2722,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
       if (!FlxG.sound.music.playing)
         FlxG.sound.music.time = Math.min(retime(FlxG.sound.music.time), FlxG.sound.music.length);
 
-      unsavedChanges = true;
+      unsavedChanges = forceDataUpdate = true;
     }
 
     Conductor.mapBPMChanges(_song);
@@ -2773,6 +2760,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     ONE, TWO, THREE, FOUR, FIVE, SIX, SEVEN, EIGHT
   ];
   var noKeys:Array<flixel.input.keyboard.FlxKey> = [];
+  var forceDataUpdate:Bool = true;
 
   override function update(elapsed:Float)
   {
@@ -2816,10 +2804,6 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     {
       _song.event7Value = event7InputText.text;
     }
-
-    copyMultiSectButton.label = "Copy from the last " + Std.int(CopyLastSectionCount.value) + " to the next " + Std.int(CopyFutureSectionCount.value)
-      + " sections, " + Std.int(CopyLoopCount.value) + " times";
-    deleteSections.label = "Delete sections " + Std.int(deleteSecStart.value) + " to " + Std.int(deleteSecEnd.value);
 
     strumLineUpdateY();
     for (i in 0...8)
@@ -3215,6 +3199,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
           curQuant = FlxMath.wrap(curQuant, 0, quantizations.length - 1);
           quantization = quantizations[curQuant];
           quant.animation.play('q', true, false, curQuant);
+          forceDataUpdate = true;
         }
         if (vortex)
         {
@@ -3295,90 +3280,89 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     opponentVocals.pitch = playbackSpeed;
     #end
 
-    if (bpmTxt != null)
+    if (curSelectedSprite != null && curSelectedSprite.exists)
     {
-      bpmTxt.text = CoolUtil.formatTime(Conductor.songPosition, 2)
-        + ' / '
-        + CoolUtil.formatTime(FlxG.sound.music.length, 2)
-        + "\nSection: "
-        + curSec
-        + "\n\nBeat: "
-        + FlxMath.roundDecimal(curDecBeat, 2)
-        + "\nStep: "
-        + curStep
-        + "\nBeat Snap: "
-        + quantization
-        + "th"
-        + "\n\n"
-        + FlxStringUtil.formatMoney(CoolUtil.getNoteAmount(_song), false)
-        + ' Notes'
-        + "\n\nRendered Notes: "
-        + FlxStringUtil.formatMoney(Math.abs(curRenderedNotes.length + nextRenderedNotes.length), false);
-
-      if (_song.notes[curSec] != null) bpmTxt.text += "\n\nSection Notes: " + FlxStringUtil.formatMoney(_song.notes[curSec].sectionNotes.length, false);
+      colorSine += elapsed;
+      var colorVal:Float = 0.7 + Math.sin(Math.PI * colorSine) * 0.3;
+      curSelectedSprite.color = FlxColor.fromRGBFloat(colorVal, colorVal, colorVal,
+        0.999); // Alpha can't be 100% or the color won't be updated for some reason, guess i will die
     }
 
-    for (i in 0...4) playedSound[i] = false;
-
-    curRenderedNotes.forEachAlive(function(note:Note) {
-      note.alpha = 1;
-      if (curSelectedNote != null)
+    if (Conductor.songPosition != lastConductorPos || forceDataUpdate)
+    {
+      if (bpmTxt != null)
       {
-        var noteDataToCheck:Int = note.noteData;
-        if (noteDataToCheck > -1 && note.mustPress != _song.notes[curSec].mustHitSection) noteDataToCheck += 4;
+        var str = CoolUtil.formatTime(Conductor.songPosition, 2)
+          + ' / '
+          + CoolUtil.formatTime(FlxG.sound.music.length, 2)
+          + "\nSection: "
+          + curSec
+          + "\n\nBeat: "
+          + FlxMath.roundDecimal(curDecBeat, 2)
+          + "\nStep: "
+          + curStep
+          + "\nBeat Snap: "
+          + quantization
+          + "th"
+          + "\n\n"
+          + FlxStringUtil.formatMoney(CoolUtil.getNoteAmount(_song), false)
+          + ' Notes'
+          + "\n\nRendered Notes: "
+          + FlxStringUtil.formatMoney(Math.abs(curRenderedNotes.length + nextRenderedNotes.length), false);
 
-        if (curSelectedNote[0] == note.strumTime
-          && ((curSelectedNote[2] == null && noteDataToCheck < 0)
-            || (curSelectedNote[2] != null && curSelectedNote[1] == noteDataToCheck)))
-        {
-          colorSine += elapsed;
-          var colorVal:Float = 0.7 + Math.sin(Math.PI * colorSine) * 0.3;
-          note.color = FlxColor.fromRGBFloat(colorVal, colorVal, colorVal,
-            0.999); // Alpha can't be 100% or the color won't be updated for some reason, guess i will die
-        }
+        if (_song.notes[curSec] != null) str += "\n\nSection Notes: " + FlxStringUtil.formatMoney(_song.notes[curSec].sectionNotes.length, false);
+
+        if (bpmTxt.text != str)
+          bpmTxt.text = str;
       }
 
-      if (note.strumTime <= Conductor.songPosition)
-      {
-        note.alpha = 0.4;
-        if (note.strumTime >= lastConductorPos && FlxG.sound.music.playing && note.noteData > -1)
+      forceDataUpdate = false;
+      for (i in 0...4) playedSound[i] = false;
+
+      curRenderedNotes.forEachAlive(function(note:Note) {
+        note.alpha = (note.strumTime <= Conductor.songPosition) ? 0.4 : 1;
+
+        if (note.strumTime <= Conductor.songPosition)
         {
-          var data:Int = note.noteData % 4;
-          var noteDataToCheck:Int = note.noteData;
-          if (noteDataToCheck > -1 && note.mustPress != _song.notes[curSec].mustHitSection) noteDataToCheck += 4;
-          if (vortex)
+          if (note.strumTime >= lastConductorPos && FlxG.sound.music.playing && note.noteData > -1)
           {
-            if (ClientPrefs.showNotes && ClientPrefs.enableColorShader) strumLineNotes.members[noteDataToCheck].playAnim('confirm', true, note.rgbShader.r,
-              note.rgbShader.g, note.rgbShader.b);
-            else
-              strumLineNotes.members[noteDataToCheck].playAnim('confirm', true);
-
-            strumLineNotes.members[noteDataToCheck].resetAnim = ((note.sustainLength / 1000) + 0.15) / playbackSpeed;
-          }
-          if (lilBuddiesBox.checked)
-          {
-            var buddy = (note.mustPress ? lilBf : lilOpp);
-            if (ClientPrefs.showNotes && ClientPrefs.enableColorShader) buddy.color = note.rgbShader.r;
-
-            buddy.animation.play("" + note.noteData % 4, true);
-          }
-
-          if (!playedSound[data])
-          {
-            if ((playSoundBf.checked && note.mustPress) || (playSoundDad.checked && !note.mustPress))
+            var data:Int = note.noteData % 4;
+            var noteDataToCheck:Int = note.noteData;
+            if (noteDataToCheck > -1 && note.mustPress != _song.notes[curSec].mustHitSection) noteDataToCheck += 4;
+            if (vortex)
             {
-              hitsound.play(true);
-              hitsound.volume = hitsoundVolume.value;
-              hitsound.pan = note.noteData < 4 ? -0.3 : 0.3; // would be coolio
-              playedSound[data] = true;
+              if (ClientPrefs.showNotes && ClientPrefs.enableColorShader) strumLineNotes.members[noteDataToCheck].playAnim('confirm', true, note.rgbShader.r,
+                note.rgbShader.g, note.rgbShader.b);
+              else
+                strumLineNotes.members[noteDataToCheck].playAnim('confirm', true);
+
+              strumLineNotes.members[noteDataToCheck].resetAnim = ((note.sustainLength / 1000) + 0.15) / playbackSpeed;
+            }
+            if (lilBuddiesBox.checked)
+            {
+              var buddy = (note.mustPress ? lilBf : lilOpp);
+              if (ClientPrefs.showNotes && ClientPrefs.enableColorShader) buddy.color = note.rgbShader.r;
+
+              buddy.animation.play("" + note.noteData % 4, true);
+            }
+
+            if (!playedSound[data])
+            {
+              if ((playSoundBf.checked && note.mustPress) || (playSoundDad.checked && !note.mustPress))
+              {
+                hitsound.play(true);
+                hitsound.volume = hitsoundVolume.value;
+                hitsound.pan = note.noteData < 4 ? -0.3 : 0.3; // would be coolio
+                playedSound[data] = true;
+              }
             }
           }
         }
-      }
-    });
+      });
 
-    if (metronome.checked && Math.floor(Conductor.getBeat(lastConductorPos + metronomeOffsetStepper.value)) != Math.floor(Conductor.getBeat(Conductor.songPosition + metronomeOffsetStepper.value)))
-        FlxG.sound.play(Paths.sound('Metronome_Tick'));
+      if (metronome.checked && Math.floor(Conductor.getBeat(lastConductorPos + metronomeOffsetStepper.value)) != Math.floor(Conductor.getBeat(Conductor.songPosition + metronomeOffsetStepper.value)))
+          FlxG.sound.play(Paths.sound('Metronome_Tick'));
+    }
 
     lastConductorPos = Conductor.songPosition;
     if (songSlider != null && !songSlider.movingHandle && FlxG.sound.music != null) songSlider.value = FlxG.sound.music.time;
@@ -4249,6 +4233,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         for (i in section.sectionNotes)
         {
           var note:Note = setupNoteData(i, false, sectionStart);
+          if (note.strumTime <= Conductor.songPosition) note.alpha = 0.4;
           curRenderedNotes.add(note);
           if (note.sustainLength > 0)
           {
@@ -4387,6 +4372,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     // if(isNextSection) note.y += gridBG.height;
     if (note.y < -150) note.y = -150;
     note.active = false;
+    if (i == curSelectedNote) curSelectedSprite = note;
     return note;
   }
 
@@ -4451,6 +4437,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         if (i != curSelectedNote && i.length > 2 && i[0] == note.strumTime && i[1] == noteDataToCheck)
         {
           curSelectedNote = i;
+          curSelectedSprite = note;
           break;
         }
       }
@@ -4462,6 +4449,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         if (i != curSelectedNote && i[0] == note.strumTime)
         {
           curSelectedNote = i;
+          curSelectedSprite = note;
           curEventSelected = Std.int(curSelectedNote[1].length) - 1;
           break;
         }
@@ -4477,8 +4465,18 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
   inline function deselectNote()
   {
-    var selected = getSelectedNote();
-    if (selected != null && selected.note != null) selected.note.color = 0xFFFFFFFE; // it cant be fully white, otherwise it doesnt update. sorry chat
+    if (curSelectedSprite != null && curSelectedSprite.exists) curSelectedSprite.color = 0xFFFFFFFE; // it cant be fully white, otherwise it doesnt update. sorry chat
+  }
+
+  function set_curSelectedNote(value:Array<Dynamic>):Array<Dynamic>
+  {
+    if (value != curSelectedNote)
+    {
+      deselectNote();
+      curSelectedSprite = null;
+      curSelectedNote = value;
+    }
+    return value;
   }
 
   function deleteNote(note:Note):Bool
@@ -4547,7 +4545,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     curRenderedNotes.remove(note, true);
     note.destroy();
 
-    unsavedChanges = true;
+    unsavedChanges = forceDataUpdate = true;
     return true;
   }
 
@@ -4599,7 +4597,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
       _song.notes[daSection].sectionNotes = [];
     }
 
-    unsavedChanges = true;
+    unsavedChanges = forceDataUpdate = true;
     updateGrid();
   }
 
@@ -4645,7 +4643,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
       section.sectionNotes.push([noteStrum, (noteData + 4) % 8, noteSus, noteTypeIntMap.get(daType)]);
       updateGrid(false);
       updateNoteUI();
-      unsavedChanges = true;
+      unsavedChanges = forceDataUpdate = true;
       return;
     }
 
@@ -4696,7 +4694,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
           note.mustPress = mustPress;
       }
     }
-    unsavedChanges = true;
+    unsavedChanges = forceDataUpdate = true;
   }
 
   function getStrumTime(yPos:Float, doZoomCalc:Bool = true):Float
@@ -4748,56 +4746,18 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
       undos.splice(0, 1);
       lastUndoShit = null;
       trace("Performed an Undo! Undos remaining: " + undos.length);
-      unsavedChanges = true;
+      unsavedChanges = forceDataUpdate = true;
       if (curSec > _song.notes.length) changeSection(_song.notes.length - 1);
       updateGrid();
     }
   }
 
-  function getSelectedNote():SelectedNoteData
-  {
-    var section = _song.notes[curSec];
-    if (curSelectedNote == null || section == null) return null;
-
-    var isNote:Bool = curSelectedNote[2] != null;
-    var time:Float = curSelectedNote[0];
-    var data:Int = isNote ? curSelectedNote[1] : -1;
-
-    var note = checkGroupForNote(curRenderedNotes, time, data, section.mustHitSection, isNote);
-    if (note != null) return {note: note, group: curRenderedNotes};
-    else if (_song.notes[curSec + 1] != null)
-    {
-      note = checkGroupForNote(nextRenderedNotes, time, data, _song.notes[curSec + 1].mustHitSection, isNote);
-      if (note != null) return {note: note, group: nextRenderedNotes};
-    }
-
-    return null;
-  }
-
-  // Helper code to check if a group has a selected note.
-  function checkGroupForNote(group:FlxTypedGroup<Note>, time:Float, data:Int, mustHit:Bool, isNote:Bool):Note
-  {
-    for (i in group.members)
-    {
-      if (i == null || !i.exists || i.strumTime != time) continue;
-
-      var noteData:Int = i.noteData;
-      if (noteData > -1 && i.mustPress != mustHit) noteData += 4;
-
-      if (isNote ? noteData == data : noteData < 0) return i;
-    }
-    return null;
-  }
-
   function refreshSelectedSustain():Void
   {
-    if (curSelectedNote[2] == null) return;
+    var note = curSelectedSprite;
+    if (curSelectedNote == null || curSelectedNote[2] == null || note == null || !note.exists) return;
 
-    var selected = getSelectedNote();
-    if (selected == null) return;
-
-    var note = selected.note;
-    var susGrp = selected.group == curRenderedNotes ? curRenderedSustains : nextRenderedSustains;
+    var susGrp = curRenderedNotes.members.indexOf(note) != -1 ? curRenderedSustains : nextRenderedSustains;
 
     var oldSustain:FlxSprite = susMap.get(note);
     if (oldSustain != null)
