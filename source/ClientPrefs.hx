@@ -1,10 +1,10 @@
 package;
 
-import Controls;
 import flixel.input.keyboard.FlxKey;
+import flixel.input.gamepad.FlxGamepadInputID;
 
-class ClientPrefs { //default settings if it can't find a save file containing your current settings
-	//Gameplay Settings
+class ClientPrefs {
+	// Gameplay
 	public static var controllerMode:Bool = false;
 	public static var downScroll:Bool = false;
 	public static var middleScroll:Bool = false;
@@ -23,7 +23,7 @@ class ClientPrefs { //default settings if it can't find a save file containing y
 	public static var boyfriendCrossFadeLimit:Null<Int> = 1;
 	public static var crossFadeMode:String = 'Mid-Fight Masses';
 
-	//Visuals & UI
+	// Visuals & UI
 	public static var noteSkin:String = 'Default';
 	public static var splashType:String = 'Default';
 	public static var noteSplashes:Bool = true;
@@ -66,7 +66,7 @@ class ClientPrefs { //default settings if it can't find a save file containing y
 	public static var pauseMusic:String = 'Tea Time';
 	public static var daMenuMusic:String = 'Default';
 	public static var checkForUpdates:Bool = true;
-	public static var comboStacking = true;
+	public static var comboStacking:Bool = true;
 	public static var showRamUsage:Bool = true;
 	public static var showMaxRamUsage:Bool = true;
 	public static var debugInfo:Bool = false;
@@ -74,7 +74,7 @@ class ClientPrefs { //default settings if it can't find a save file containing y
 	public static var discordRPC:Bool = true;
 	public static var peOGCrash:Bool = false;
 
-	//Graphics
+	// Graphics
 	public static var lowQuality:Bool = false;
 	public static var globalAntialiasing:Bool = true;
 	public static var shaders:Bool = true;
@@ -85,7 +85,7 @@ class ClientPrefs { //default settings if it can't find a save file containing y
 	public static var framerate:Int = 60;
 	public static var uncappedFPS:Bool = false;
 
-	//Optimization
+	// Optimization
 	public static var charsAndBG:Bool = true;
 	public static var enableGC:Bool = true;
 	public static var opponentLightStrum:Bool = true;
@@ -100,31 +100,27 @@ class ClientPrefs { //default settings if it can't find a save file containing y
 	public static var lessBotLag:Bool = false;
 	public static var maxNotes:Int = 0;
 
-	//Secret Debug
+	// Secret Debug
 	public static var noGunsRNG:Bool = false;
 	public static var rainbowFPS:Bool = false;
 	public static var noRenderGC:Bool = false;
 
-	//Unused
+	// Unused
 	public static var cursing:Bool = true;
 	public static var violence:Bool = true;
 	public static var noPausing:Bool = false;
 
-	//Note Colors
+	// Note Colors
 	public static var arrowRGB:Array<Array<FlxColor>> = [
 		[0xFFC24B99, 0xFFFFFFFF, 0xFF3C1F56],
 		[0xFF00FFFF, 0xFFFFFFFF, 0xFF1542B7],
 		[0xFF12FA05, 0xFFFFFFFF, 0xFF0A4447],
 		[0xFFF9393F, 0xFFFFFFFF, 0xFF651038]];
-
-	//Pixel
 	public static var arrowRGBPixel:Array<Array<FlxColor>> = [
 		[0xFFE276FF, 0xFFFFF9FF, 0xFF60008D],
 		[0xFF3DCAFF, 0xFFF4FFFF, 0xFF003060],
 		[0xFF71E300, 0xFFF6FFE6, 0xFF003100],
 		[0xFFFF884E, 0xFFFFFAF5, 0xFF6C0000]];
-
-	//Quants
 	public static var quantRGB:Array<Array<FlxColor>> = [
 		[0xFFF9393F, 0xFFFFFFFF, 0xFF651038], //4th
 		[0xFF3A48F5, 0xFFFFFFFF, 0xFF0C3D60], //8th
@@ -147,7 +143,6 @@ class ClientPrefs { //default settings if it can't find a save file containing y
 		[0xFFFFF9AB, 0xFFFFFFFF, 0xFF45442F], //3072nd
 		[0xFFFF6A00, 0xFFFFFFFF, 0xFF652800]]; //6144th
 
-
 	// Game Renderer
 	public static var ffmpegMode:Bool = false;
 	public static var targetFPS:Float = 60;
@@ -161,7 +156,7 @@ class ClientPrefs { //default settings if it can't find a save file containing y
 	public static var gcMajor:Bool = true;
 	public static var renderPath:String = 'assets/gameRenders/';
 
-	//Misc
+	// Misc
 	public static var JSEngineRecharts:Bool = false;
 	public static var alwaysTriggerCutscene:Bool = false;
 	public static var disableSplash:Bool = false;
@@ -170,19 +165,9 @@ class ClientPrefs { //default settings if it can't find a save file containing y
 	public static var autosaveCharts:Bool = true;
 	public static var autosaveTime:Int = 240;
 
-	//Gameplay Modifiers
 	public static var gameplaySettings:Map<String, Dynamic> = [
 		'scrollspeed' => 1.0,
 		'scrolltype' => 'multiplicative',
-		// anyone reading this, amod is multiplicative speed mod, cmod is constant speed mod, and xmod is bpm based speed mod.
-		// an amod example would be chartSpeed * multiplier
-		// cmod would just be constantSpeed = chartSpeed
-		// and xmod basically works by basing the speed on the bpm.
-		// iirc (beatsPerSecond * (conductorToNoteDifference / 1000)) * noteSize (110 or something like that depending on it, prolly just use note.height)
-		// bps is calculated by bpm / 60
-		// oh yeah and you'd have to actually convert the difference to seconds which I already do, because this is based on beats and stuff. but it should work
-		// just fine. but I wont implement it because I don't know how you handle sustains and other stuff like that.
-		// oh yeah when you calculate the bps divide it by the songSpeed or rate because it wont scroll correctly when speeds exist.
 		'songspeed' => 1.0,
 		'healthgain' => 1.0,
 		'healthloss' => 1.0,
@@ -205,170 +190,221 @@ class ClientPrefs { //default settings if it can't find a save file containing y
 		'thetrollingever' => false
 	];
 
-	//Gameplay Offset and Window stuff
+	// Offsets and Windows
+	public static var comboOffset:Array<Int> = [0, 0, 0, 0];
 	public static var ratingOffset:Int = 0;
+	public static var noteOffset:Int = 0;
 	public static var perfectWindow:Float = 15.0;
 	public static var sickWindow:Float = 45.0;
 	public static var goodWindow:Float = 90.0;
 	public static var badWindow:Float = 135.0;
 	public static var safeFrames:Float = 10.0;
-	public static var comboOffset:Array<Int> = [0, 0, 0, 0];
-	public static var noteOffset:Int = 0;
 
 	//Every key has two binds, add your key bind down here and then add your control on options/ControlsSubState.hx and Controls.hx
 	public static var keyBinds:Map<String, Array<FlxKey>> = [
 		//Key Bind, Name for ControlsSubState
+		'note_up'		=> [W, UP],
 		'note_left'		=> [A, LEFT],
 		'note_down'		=> [S, DOWN],
-		'note_up'		=> [W, UP],
 		'note_right'	=> [D, RIGHT],
-		'bot_energy'	=> [CONTROL, NONE],
+		'bot_energy'	=> [CONTROL],
 
+		'ui_up'			=> [W, UP],
 		'ui_left'		=> [A, LEFT],
 		'ui_down'		=> [S, DOWN],
-		'ui_up'			=> [W, UP],
 		'ui_right'		=> [D, RIGHT],
 
 		'accept'		=> [SPACE, ENTER],
 		'back'			=> [BACKSPACE, ESCAPE],
 		'pause'			=> [ENTER, ESCAPE],
-		'reset'			=> [R, NONE],
+		'reset'			=> [R],
 
-		'volume_mute'	=> [ZERO, NONE],
+		'volume_mute'	=> [ZERO],
 		'volume_up'		=> [NUMPADPLUS, PLUS],
 		'volume_down'	=> [NUMPADMINUS, MINUS],
 
-		'debug_1'		=> [SEVEN, NONE],
-		'debug_2'		=> [EIGHT, NONE]
+		'debug_1'		=> [SEVEN],
+		'debug_2'		=> [EIGHT]
+	];
+	public static var gamepadBinds:Map<String, Array<FlxGamepadInputID>> = [
+		'note_up'		=> [DPAD_UP, Y],
+		'note_left'		=> [DPAD_LEFT, X],
+		'note_down'		=> [DPAD_DOWN, A],
+		'note_right'	=> [DPAD_RIGHT, B],
+
+		'ui_up'			=> [DPAD_UP, LEFT_STICK_DIGITAL_UP],
+		'ui_left'		=> [DPAD_LEFT, LEFT_STICK_DIGITAL_LEFT],
+		'ui_down'		=> [DPAD_DOWN, LEFT_STICK_DIGITAL_DOWN],
+		'ui_right'		=> [DPAD_RIGHT, LEFT_STICK_DIGITAL_RIGHT],
+
+		'accept'		=> [A, START],
+		'back'			=> [B],
+		'pause'			=> [START],
+		'reset'			=> [BACK]
 	];
 	public static var defaultKeys:Map<String, Array<FlxKey>> = null;
-
-	// i suck at naming things sorry
-	private static var importantMap:Map<String, Array<String>> = [
-		"saveBlackList" => ["keyBinds", "defaultKeys", "defaultArrowRGB", "defaultPixelRGB", "defaultQuantRGB"],
-		"flixelSound" => ["volume", "sound"],
-		"loadBlackList" => ["keyBinds", "defaultKeys", "defaultArrowRGB", "defaultPixelRGB", "defaultQuantRGB"],
-	];
+	public static var defaultButtons:Map<String, Array<FlxGamepadInputID>> = null;
 
 	public static var defaultArrowRGB:Array<Array<FlxColor>>;
 	public static var defaultPixelRGB:Array<Array<FlxColor>>;
 	public static var defaultQuantRGB:Array<Array<FlxColor>>;
+	public static var defaultGameplaySettings:Map<String, Dynamic>;
 
-	public static function loadDefaultStuff() {
-		defaultKeys = keyBinds.copy();
-		defaultArrowRGB = arrowRGB.copy();
-		defaultPixelRGB = arrowRGBPixel.copy();
-		defaultQuantRGB = quantRGB.copy();
+	private static final unsavedFields:Array<String> = [
+		'unsavedFields', 'keyBinds', 'gamepadBinds', 'defaultKeys', 'defaultButtons',
+		'defaultArrowRGB', 'defaultPixelRGB', 'defaultQuantRGB', 'defaultGameplaySettings'
+	];
+
+	public static function resetKeys(controller:Null<Bool> = null) //Null = both, False = Keyboard, True = Controller
+	{
+		if(controller != true)
+			for (key in keyBinds.keys())
+				if(defaultKeys.exists(key))
+					keyBinds.set(key, defaultKeys.get(key).copy());
+
+		if(controller != false)
+			for (button in gamepadBinds.keys())
+				if(defaultButtons.exists(button))
+					gamepadBinds.set(button, defaultButtons.get(button).copy());
 	}
 
-	public static function saveSettings() { //changes settings when you exit so that it doesn't reset every time you close the game
-		// null code real, from my own mod
-		// credits to my friend sanco
+	public static function clearInvalidKeys(key:String)
+	{
+		var keyBind:Array<FlxKey> = keyBinds.get(key);
+		var gamepadBind:Array<FlxGamepadInputID> = gamepadBinds.get(key);
+		while(keyBind != null && keyBind.contains(NONE)) keyBind.remove(NONE);
+		while(gamepadBind != null && gamepadBind.contains(NONE)) gamepadBind.remove(NONE);
+	}
+
+	public static function loadDefaultStuff()
+	{
+		// Deep copies: rebinding mutates the arrays in place
+		defaultKeys = [for (key => binds in keyBinds) key => binds.copy()];
+		defaultButtons = [for (key => binds in gamepadBinds) key => binds.copy()];
+		defaultArrowRGB = [for (colors in arrowRGB) colors.copy()];
+		defaultPixelRGB = [for (colors in arrowRGBPixel) colors.copy()];
+		defaultQuantRGB = [for (colors in quantRGB) colors.copy()];
+		defaultGameplaySettings = gameplaySettings.copy();
+	}
+
+	public static function saveSettings() {
 		for (field in Type.getClassFields(ClientPrefs))
 		{
-			if (Type.typeof(Reflect.field(ClientPrefs, field)) != TFunction)
-			{
-				if (!importantMap.get("saveBlackList").contains(field))
-					Reflect.setField(FlxG.save.data, field, Reflect.field(ClientPrefs, field));
-			}
+			final value:Dynamic = Reflect.field(ClientPrefs, field);
+			if (!unsavedFields.contains(field) && !Reflect.isFunction(value))
+				Reflect.setField(FlxG.save.data, field, value);
 		}
-
-		for (flixelS in importantMap.get("flixelSound"))
-			Reflect.setField(FlxG.save.data, flixelS, Reflect.field(FlxG.sound, flixelS));
 
 		#if ACHIEVEMENTS_ALLOWED Achievements.save(); #end
 		FlxG.save.flush();
 
+		//Placing this in a separate save so that it can be manually deleted without removing your Score and stuff
 		var save:FlxSave = new FlxSave();
-		save.bind('controls_v2', CoolUtil.getSavePath()); // Placing this in a separate save so that it can be manually deleted without removing your Score and stuff
-		save.data.customControls = keyBinds;
+		save.bind('controls_v3', CoolUtil.getSavePath());
+		save.data.keyboard = keyBinds;
+		save.data.gamepad = gamepadBinds;
 		save.flush();
 		FlxG.log.add("Settings saved!");
 	}
 
-	public static function loadPrefs() { //loads settings if it finds a save file containing the settings
+	public static function loadPrefs() {
 		#if ACHIEVEMENTS_ALLOWED Achievements.load(); #end
 
 		for (field in Type.getClassFields(ClientPrefs))
 		{
-			if (Type.typeof(Reflect.field(ClientPrefs, field)) != TFunction)
-			{
-				if (!importantMap.get("loadBlackList").contains(field))
-				{
-					var defaultValue:Dynamic = Reflect.field(ClientPrefs, field);
-					var flxProp:Dynamic = Reflect.field(FlxG.save.data, field);
-					Reflect.setField(ClientPrefs, field, (flxProp != null ? flxProp : defaultValue));
-
-					switch(field)
-					{
-						case "showFPS":
-							if (Main.fpsVar != null) Main.fpsVar.visible = showFPS;
-						case "framerate":
-							FlxG.drawFramerate = framerate;
-							FlxG.updateFramerate = framerate;
-						case "uncappedFPS":
-							var fps = (uncappedFPS ? 1000000 : framerate);
-							FlxG.drawFramerate = fps;
-							FlxG.updateFramerate = fps;
-						case "fpsOutline":
-							Main.fpsVar.applyOutline(fpsOutline);
-
-						default:
-					}
-				}
-			}
+			if (field == 'gameplaySettings' || unsavedFields.contains(field) || Reflect.isFunction(Reflect.field(ClientPrefs, field)))
+				continue;
+			final value:Dynamic = Reflect.field(FlxG.save.data, field);
+			if (value != null)
+				Reflect.setField(ClientPrefs, field, value);
 		}
 
-		for (flixelS in importantMap.get("flixelSound"))
+		if(Main.fpsVar != null)
+			Main.fpsVar.visible = showFPS;
+
+		#if (!html5 && !switch)
+		FlxG.autoPause = autoPause;
+
+		if(FlxG.save.data.framerate == null) {
+			final refreshRate:Int = FlxG.stage.application.window.displayMode.refreshRate;
+			framerate = Std.int(FlxMath.bound(refreshRate, 60, 240));
+		}
+		#end
+
+		final fps:Int = uncappedFPS ? 1000000 : framerate;
+		if(fps > FlxG.drawFramerate)
 		{
-			var flxProp:Dynamic = Reflect.field(FlxG.save.data, flixelS);
-			if (flxProp != null)
-				Reflect.setField(FlxG.sound, flixelS, flxProp);
+			FlxG.updateFramerate = fps;
+			FlxG.drawFramerate = fps;
 		}
+		else
+		{
+			FlxG.drawFramerate = fps;
+			FlxG.updateFramerate = fps;
+		}
+
+		if(FlxG.save.data.gameplaySettings != null)
+		{
+			var savedMap:Map<String, Dynamic> = FlxG.save.data.gameplaySettings;
+			for (name => value in savedMap)
+				gameplaySettings.set(name, value);
+		}
+
+		// flixel automatically saves your volume!
+		if(FlxG.save.data.volume != null)
+			FlxG.sound.volume = FlxG.save.data.volume;
+		if (FlxG.save.data.mute != null)
+			FlxG.sound.muted = FlxG.save.data.mute;
 
 		#if DISCORD_ALLOWED DiscordClient.check(); #end
 
+		// controls on a separate save file
 		var save:FlxSave = new FlxSave();
-		save.bind('controls_v2', CoolUtil.getSavePath());
-		if (save != null && save.data.customControls != null)
+		save.bind('controls_v3', CoolUtil.getSavePath());
+
+		var keyboard:Map<String, Array<FlxKey>> = save.data.keyboard;
+		if(keyboard == null)
 		{
-			var loadedControls:Map<String, Array<FlxKey>> = save.data.customControls;
-			for (control => keys in loadedControls)
+			var oldSave:FlxSave = new FlxSave();
+			oldSave.bind('controls_v2', CoolUtil.getSavePath());
+			keyboard = oldSave.data.customControls;
+		}
+		if(keyboard != null)
+		{
+			for (control => keys in keyboard)
 			{
 				keyBinds.set(control, keys);
+				clearInvalidKeys(control);
 			}
-			reloadControls();
 		}
-	}
 
-	inline public static function getGameplaySetting(name:String, defaultValue:Dynamic):Dynamic {
-		return (gameplaySettings.exists(name) ? gameplaySettings.get(name) : defaultValue);
-	}
-
-	public static function reloadControls() {
-		PlayerSettings.player1.controls.setKeyboardScheme(KeyboardScheme.Solo);
-
-		TitleState.muteKeys = copyKey(keyBinds.get('volume_mute'));
-		TitleState.volumeDownKeys = copyKey(keyBinds.get('volume_down'));
-		TitleState.volumeUpKeys = copyKey(keyBinds.get('volume_up'));
-		FlxG.sound.muteKeys = TitleState.muteKeys;
-		FlxG.sound.volumeDownKeys = TitleState.volumeDownKeys;
-		FlxG.sound.volumeUpKeys = TitleState.volumeUpKeys;
-	}
-	public static function copyKey(arrayToCopy:Array<FlxKey>):Array<FlxKey> {
-		var copiedArray:Array<FlxKey> = arrayToCopy.copy();
-		var i:Int = 0;
-		var len:Int = copiedArray.length;
-
-		while (i < len) {
-			if(copiedArray[i] == NONE) {
-				copiedArray.remove(NONE);
-				--i;
-			}
-			i++;
-			len = copiedArray.length;
+		if(save.data.gamepad != null)
+		{
+			var loadedControls:Map<String, Array<FlxGamepadInputID>> = save.data.gamepad;
+			for (control => keys in loadedControls)
+				if(gamepadBinds.exists(control)) gamepadBinds.set(control, keys);
 		}
-		return copiedArray;
+		reloadVolumeKeys();
+	}
+
+	inline public static function getGameplaySetting(name:String, ?defaultValue:Dynamic):Dynamic
+	{
+		if(gameplaySettings.exists(name)) return gameplaySettings.get(name);
+		return defaultValue != null ? defaultValue : defaultGameplaySettings.get(name);
+	}
+
+	public static function reloadVolumeKeys()
+	{
+		TitleState.muteKeys = keyBinds.get('volume_mute').copy();
+		TitleState.volumeDownKeys = keyBinds.get('volume_down').copy();
+		TitleState.volumeUpKeys = keyBinds.get('volume_up').copy();
+		toggleVolumeKeys(true);
+	}
+	public static function toggleVolumeKeys(?turnOn:Bool = true)
+	{
+		final emptyArray = [];
+		FlxG.sound.muteKeys = turnOn ? TitleState.muteKeys : emptyArray;
+		FlxG.sound.volumeDownKeys = turnOn ? TitleState.volumeDownKeys : emptyArray;
+		FlxG.sound.volumeUpKeys = turnOn ? TitleState.volumeUpKeys : emptyArray;
 	}
 }
-

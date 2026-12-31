@@ -274,6 +274,9 @@ class CoolUtil
 		return char?.healthColorArray ?? [255, 0, 0];
 	}
 
+	inline public static function capitalize(text:String)
+		return text.charAt(0).toUpperCase() + text.substr(1).toLowerCase();
+
 	public static final beats:Array<Int> = [
 		4, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 6144
 	];

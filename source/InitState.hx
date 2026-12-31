@@ -12,9 +12,6 @@ class InitState extends FlxState {
         // -- FLIXEL STUFF -- //
 
         FlxG.game.focusLostFramerate = 60;
-		FlxG.sound.muteKeys = TitleState.muteKeys;
-		FlxG.sound.volumeDownKeys = TitleState.volumeDownKeys;
-		FlxG.sound.volumeUpKeys = TitleState.volumeUpKeys;
 		FlxG.keys.preventDefaultKeys = [TAB];
 
         FlxTransitionableState.skipNextTransIn = true;
@@ -27,10 +24,9 @@ class InitState extends FlxState {
 
 		FlxG.fixedTimestep = false;
 
-		PlayerSettings.init();
-
-        // ClientPrefs.loadDefaultKeys();
-		ClientPrefs.loadPrefs();
+        ClientPrefs.loadDefaultStuff();
+        ClientPrefs.loadPrefs();
+        Controls.instance = new Controls();
 
         /*
         #if ACHIEVEMNTS_ALLOWED

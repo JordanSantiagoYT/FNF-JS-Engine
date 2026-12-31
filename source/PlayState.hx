@@ -471,8 +471,8 @@ class PlayState extends MusicBeatState
 
 		screenshader = new PulseEffectAlt();
 
-		debugKeysChart = ClientPrefs.copyKey(ClientPrefs.keyBinds.get('debug_1'));
-		debugKeysCharacter = ClientPrefs.copyKey(ClientPrefs.keyBinds.get('debug_2'));
+		debugKeysChart = ClientPrefs.keyBinds.get('debug_1').copy();
+		debugKeysCharacter = ClientPrefs.keyBinds.get('debug_2').copy();
 		PauseSubState.songName = null; //Reset to default
 		playbackRate = ClientPrefs.getGameplaySetting('songspeed', 1);
 
@@ -481,7 +481,7 @@ class PlayState extends MusicBeatState
 		controlArray = ['NOTE_LEFT', 'NOTE_DOWN', 'NOTE_UP', 'NOTE_RIGHT'];
 
 		for (e in controlArray)
-			keysArray.push(ClientPrefs.copyKey(ClientPrefs.keyBinds.get(e.toLowerCase())));
+			keysArray.push(ClientPrefs.keyBinds.get(e.toLowerCase()).copy());
 
 		// For the "Just the Two of Us" achievement
 		for (i in 0...keysArray.length)

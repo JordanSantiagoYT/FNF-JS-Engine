@@ -4254,6 +4254,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
       if (nextSectionStart > i[0] && i[0] >= sectionStart)
       {
         var note:Note = setupNoteData(i, false, sectionStart);
+        if (note.strumTime <= Conductor.songPosition) note.alpha = 0.4;
         curRenderedNotes.add(note);
 
         var text:String = 'Event: ' + note.eventName + ' (' + Math.floor(note.strumTime) + ' ms)' + '\nValue 1: ' + note.eventVal1 + '\nValue 2: '

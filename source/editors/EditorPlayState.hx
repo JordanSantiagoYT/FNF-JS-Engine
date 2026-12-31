@@ -66,10 +66,10 @@ class EditorPlayState extends MusicBeatState
 		add(bg);
 
 		keysArray = [
-			ClientPrefs.copyKey(ClientPrefs.keyBinds.get('note_left')),
-			ClientPrefs.copyKey(ClientPrefs.keyBinds.get('note_down')),
-			ClientPrefs.copyKey(ClientPrefs.keyBinds.get('note_up')),
-			ClientPrefs.copyKey(ClientPrefs.keyBinds.get('note_right'))
+			ClientPrefs.keyBinds.get('note_left').copy(),
+			ClientPrefs.keyBinds.get('note_down').copy(),
+			ClientPrefs.keyBinds.get('note_up').copy(),
+			ClientPrefs.keyBinds.get('note_right').copy()
 		];
 
 		sustainNotes = new FlxTypedGroup<Note>();
