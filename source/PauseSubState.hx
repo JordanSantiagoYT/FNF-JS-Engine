@@ -1,6 +1,5 @@
 package;
 
-import Controls.Control;
 import GameplayChangersSubstate;
 import flixel.input.keyboard.FlxKey;
 import options.OptionsState;
@@ -190,7 +189,7 @@ class PauseSubState extends MusicBeatSubstate
 				}
 		}
 
-		if (controls.ACCEPT && (cantUnpause <= 0 || !ClientPrefs.controllerMode))
+		if (controls.ACCEPT && (cantUnpause <= 0 || !controls.controllerMode))
 		{
 			if (menuItems == difficultyChoices)
 			{
