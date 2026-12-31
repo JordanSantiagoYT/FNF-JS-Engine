@@ -154,6 +154,20 @@ class DialogueCharacterEditorState extends MusicBeatState implements PsychUIEven
 		add(UI_mainbox);
 		UI_mainbox.selectedName = 'Character';
 		lastTab = UI_mainbox.selectedName;
+
+		for (uiBox in [UI_typebox, UI_mainbox]) {
+			setHUDCamera(uiBox);
+			for (tab in uiBox.tabs) setHUDCamera(tab.menu);
+		}
+	}
+
+	function setHUDCamera(sprite:FlxSprite) {
+		sprite.cameras = [camHUD];
+		if(Std.isOfType(sprite, flixel.group.FlxSpriteGroup.FlxTypedSpriteGroup)) {
+			final group:FlxSpriteGroup = cast sprite;
+			for (member in group.members)
+				if(member != null) setHUDCamera(member);
+		}
 	}
 
 	var leftCheckbox:PsychUICheckBox;
@@ -303,6 +317,7 @@ class DialogueCharacterEditorState extends MusicBeatState implements PsychUIEven
 		if(animationArray.length < 1) animationArray = [''];
 		animationDropDown.list = animationArray;
 		if(animationDropDown.selectedLabel == null) animationDropDown.selectedIndex = 0;
+		setHUDCamera(animationDropDown); // the list items are new sprites
 	}
 
 	var imageInputText:PsychUIInputText;
