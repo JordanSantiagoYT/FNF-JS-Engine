@@ -1,20 +1,13 @@
 package editors;
 
 import WeekData;
-import flixel.addons.ui.FlxInputText;
-import flixel.addons.ui.FlxUI9SliceSprite;
-import flixel.addons.ui.FlxUI;
-import flixel.addons.ui.FlxUICheckBox;
-import flixel.addons.ui.FlxUIInputText;
-import flixel.addons.ui.FlxUINumericStepper;
-import flixel.addons.ui.FlxUITabMenu;
-import flixel.ui.FlxButton;
+import backend.ui.PsychUIEventHandler.PsychUIEvent;
 import lime.system.Clipboard;
 import openfl.events.Event;
 import openfl.events.IOErrorEvent;
 import openfl.net.FileReference;
 
-class WeekEditorState extends MusicBeatState
+class WeekEditorState extends MusicBeatState implements PsychUIEvent
 {
 	var txtWeekTitle:FlxText;
 	var bgSprite:FlxSprite;
@@ -99,32 +92,24 @@ class WeekEditorState extends MusicBeatState
 		super.create();
 	}
 
-	var UI_box:FlxUITabMenu;
-	var blockPressWhileTypingOn:Array<FlxUIInputText> = [];
+	var UI_box:PsychUIBox;
 	function addEditorBox() {
-		var tabs = [
-			{name: 'Week', label: 'Week'},
-			{name: 'Other', label: 'Other'},
-		];
-		UI_box = new FlxUITabMenu(null, tabs, true);
-		UI_box.resize(250, 375);
-		UI_box.x = FlxG.width - UI_box.width;
-		UI_box.y = FlxG.height - UI_box.height;
+		UI_box = new PsychUIBox(FlxG.width - 250, FlxG.height - 395, 250, 395, ['Week', 'Other']);
 		UI_box.scrollFactor.set();
 		addWeekUI();
 		addOtherUI();
 
-		UI_box.selected_tab_id = 'Week';
+		UI_box.selectedName = 'Week';
 		add(UI_box);
 
-		var loadWeekButton:FlxButton = new FlxButton(0, 650, "Load Week", function() {
+		var loadWeekButton:PsychUIButton = new PsychUIButton(0, 650, "Load Week", function() {
 			loadWeek();
 		});
 		loadWeekButton.screenCenter(X);
 		loadWeekButton.x -= 120;
 		add(loadWeekButton);
 
-		var freeplayButton:FlxButton = new FlxButton(0, 650, "Freeplay", function() {
+		var freeplayButton:PsychUIButton = new PsychUIButton(0, 650, "Freeplay", function() {
 			FlxG.switchState(() -> new WeekEditorFreeplayState(weekFile));
 			if (music != null && music.music != null) music.destroy();
 
@@ -132,7 +117,7 @@ class WeekEditorState extends MusicBeatState
 		freeplayButton.screenCenter(X);
 		add(freeplayButton);
 
-		var saveWeekButton:FlxButton = new FlxButton(0, 650, "Save Week", function() {
+		var saveWeekButton:PsychUIButton = new PsychUIButton(0, 650, "Save Week", function() {
 			saveWeek(weekFile);
 		});
 		saveWeekButton.screenCenter(X);
@@ -140,67 +125,48 @@ class WeekEditorState extends MusicBeatState
 		add(saveWeekButton);
 	}
 
-	var songsInputText:FlxUIInputText;
-	var backgroundInputText:FlxUIInputText;
-	var displayNameInputText:FlxUIInputText;
-	var weekNameInputText:FlxUIInputText;
-	var weekFileInputText:FlxUIInputText;
+	var songsInputText:PsychUIInputText;
+	var backgroundInputText:PsychUIInputText;
+	var displayNameInputText:PsychUIInputText;
+	var weekNameInputText:PsychUIInputText;
+	var weekFileInputText:PsychUIInputText;
 
-	var opponentInputText:FlxUIInputText;
-	var boyfriendInputText:FlxUIInputText;
-	var girlfriendInputText:FlxUIInputText;
+	var opponentInputText:PsychUIInputText;
+	var boyfriendInputText:PsychUIInputText;
+	var girlfriendInputText:PsychUIInputText;
 
-	var hideCheckbox:FlxUICheckBox;
+	var hideCheckbox:PsychUICheckBox;
 
 	public static var weekFileName:String = 'week1';
 
 	function addWeekUI() {
-		var tab_group = new FlxUI(null, UI_box);
-		tab_group.name = "Week";
+		var tab_group = UI_box.getTab('Week').menu;
 
-		songsInputText = new FlxUIInputText(10, 30, 200, '', 8);
-		blockPressWhileTypingOn.push(songsInputText);
-		songsInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
+		songsInputText = new PsychUIInputText(10, 30, 200, '', 8);
 
-		opponentInputText = new FlxUIInputText(10, songsInputText.y + 40, 70, '', 8);
-		blockPressWhileTypingOn.push(opponentInputText);
-		opponentInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
-		boyfriendInputText = new FlxUIInputText(opponentInputText.x + 75, opponentInputText.y, 70, '', 8);
-		blockPressWhileTypingOn.push(boyfriendInputText);
-		boyfriendInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
-		girlfriendInputText = new FlxUIInputText(boyfriendInputText.x + 75, opponentInputText.y, 70, '', 8);
-		blockPressWhileTypingOn.push(girlfriendInputText);
-		girlfriendInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
+		opponentInputText = new PsychUIInputText(10, 70, 70, '', 8);
+		boyfriendInputText = new PsychUIInputText(85, 70, 70, '', 8);
+		girlfriendInputText = new PsychUIInputText(160, 70, 70, '', 8);
 
-		backgroundInputText = new FlxUIInputText(10, opponentInputText.y + 40, 120, '', 8);
-		blockPressWhileTypingOn.push(backgroundInputText);
-		backgroundInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
+		backgroundInputText = new PsychUIInputText(10, 110, 120, '', 8);
+		displayNameInputText = new PsychUIInputText(10, 170, 200, '', 8);
+		weekNameInputText = new PsychUIInputText(10, 230, 150, '', 8);
 
-		displayNameInputText = new FlxUIInputText(10, backgroundInputText.y + 60, 200, '', 8);
-		blockPressWhileTypingOn.push(backgroundInputText);
-		displayNameInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
-
-		weekNameInputText = new FlxUIInputText(10, displayNameInputText.y + 60, 150, '', 8);
-		blockPressWhileTypingOn.push(weekNameInputText);
-		weekNameInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
-
-		weekFileInputText = new FlxUIInputText(10, weekNameInputText.y + 40, 100, '', 8);
-		blockPressWhileTypingOn.push(weekFileInputText);
-		weekFileInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
+		weekFileInputText = new PsychUIInputText(10, 270, 100, '', 8);
 		reloadWeekThing();
 
-		hideCheckbox = new FlxUICheckBox(10, weekFileInputText.y + 40, null, null, "Hide Week from Story Mode?", 100);
-		hideCheckbox.callback = function()
+		hideCheckbox = new PsychUICheckBox(10, 310, "Hide Week from Story Mode?", 200);
+		hideCheckbox.onClick = function()
 		{
 			weekFile.hideStoryMode = hideCheckbox.checked;
 		};
 
-		tab_group.add(new FlxText(songsInputText.x, songsInputText.y - 18, 0, 'Songs:'));
-		tab_group.add(new FlxText(opponentInputText.x, opponentInputText.y - 18, 0, 'Characters:'));
-		tab_group.add(new FlxText(backgroundInputText.x, backgroundInputText.y - 18, 0, 'Background Asset:'));
-		tab_group.add(new FlxText(displayNameInputText.x, displayNameInputText.y - 18, 0, 'Display Name:'));
-		tab_group.add(new FlxText(weekNameInputText.x, weekNameInputText.y - 18, 0, 'Week Name (for Reset Score Menu):'));
-		tab_group.add(new FlxText(weekFileInputText.x, weekFileInputText.y - 18, 0, 'Week File:'));
+		tab_group.add(new FlxText(10, 12, 0, 'Songs:'));
+		tab_group.add(new FlxText(10, 52, 0, 'Characters:'));
+		tab_group.add(new FlxText(10, 92, 0, 'Background Asset:'));
+		tab_group.add(new FlxText(10, 152, 0, 'Display Name:'));
+		tab_group.add(new FlxText(10, 212, 0, 'Week Name (for Reset Score Menu):'));
+		tab_group.add(new FlxText(10, 252, 0, 'Week File:'));
 
 		tab_group.add(songsInputText);
 		tab_group.add(opponentInputText);
@@ -212,50 +178,45 @@ class WeekEditorState extends MusicBeatState
 		tab_group.add(weekNameInputText);
 		tab_group.add(weekFileInputText);
 		tab_group.add(hideCheckbox);
-		UI_box.addGroup(tab_group);
 	}
 
-	var weekBeforeInputText:FlxUIInputText;
-	var difficultiesInputText:FlxUIInputText;
-	var lockedCheckbox:FlxUICheckBox;
-	var hiddenUntilUnlockCheckbox:FlxUICheckBox;
+	var weekBeforeInputText:PsychUIInputText;
+	var difficultiesInputText:PsychUIInputText;
+	var lockedCheckbox:PsychUICheckBox;
+	var hiddenUntilUnlockCheckbox:PsychUICheckBox;
 
 	function addOtherUI() {
-		var tab_group = new FlxUI(null, UI_box);
-		tab_group.name = "Other";
+		var tab_group = UI_box.getTab('Other').menu;
 
-		lockedCheckbox = new FlxUICheckBox(10, 30, null, null, "Week starts Locked", 100);
-		lockedCheckbox.callback = function()
+		lockedCheckbox = new PsychUICheckBox(10, 30, "Week starts Locked", 120);
+		lockedCheckbox.onClick = function()
 		{
 			weekFile.startUnlocked = !lockedCheckbox.checked;
 			lock.visible = lockedCheckbox.checked;
 			hiddenUntilUnlockCheckbox.alpha = 0.4 + 0.6 * (lockedCheckbox.checked ? 1 : 0);
 		};
 
-		hiddenUntilUnlockCheckbox = new FlxUICheckBox(10, lockedCheckbox.y + 25, null, null, "Hidden until Unlocked", 110);
-		hiddenUntilUnlockCheckbox.callback = function()
+		hiddenUntilUnlockCheckbox = new PsychUICheckBox(10, 55, "Hidden until Unlocked", 140);
+		hiddenUntilUnlockCheckbox.onClick = function()
 		{
 			weekFile.hiddenUntilUnlocked = hiddenUntilUnlockCheckbox.checked;
 		};
-		hiddenUntilUnlockCheckbox.alpha = 0.4;
 
-		weekBeforeInputText = new FlxUIInputText(10, hiddenUntilUnlockCheckbox.y + 55, 100, '', 8);
-		blockPressWhileTypingOn.push(weekBeforeInputText);
-		weekBeforeInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
+		weekBeforeInputText = new PsychUIInputText(10, 110, 100, '', 8);
+		difficultiesInputText = new PsychUIInputText(10, 170, 200, '', 8);
 
-		difficultiesInputText = new FlxUIInputText(10, weekBeforeInputText.y + 60, 200, '', 8);
-		blockPressWhileTypingOn.push(difficultiesInputText);
-		difficultiesInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
-
-		tab_group.add(new FlxText(weekBeforeInputText.x, weekBeforeInputText.y - 28, 0, 'Week File name of the Week you have\nto finish for Unlocking:'));
-		tab_group.add(new FlxText(difficultiesInputText.x, difficultiesInputText.y - 20, 0, 'Difficulties:'));
-		tab_group.add(new FlxText(difficultiesInputText.x, difficultiesInputText.y + 20, 0, 'Default difficulties are "Easy, Normal, Hard"\nwithout quotes.'));
+		tab_group.add(new FlxText(10, 82, 0, 'Week File name of the Week you have\nto finish for Unlocking:'));
+		tab_group.add(new FlxText(10, 150, 0, 'Difficulties:'));
+		tab_group.add(new FlxText(10, 190, 0, 'Default difficulties are "Easy, Normal, Hard"\nwithout quotes.'));
 		tab_group.add(weekBeforeInputText);
 		tab_group.add(difficultiesInputText);
 		tab_group.add(hiddenUntilUnlockCheckbox);
 		tab_group.add(lockedCheckbox);
-		UI_box.addGroup(tab_group);
+		hiddenUntilUnlockCheckbox.alpha = 0.4;
 	}
+
+	public static inline function orEmpty(value:String):String
+		return value != null ? value : '';
 
 	//Used on onCreate and when you load a week
 	function reloadAllShit() {
@@ -264,21 +225,19 @@ class WeekEditorState extends MusicBeatState
 			weekString += ', ' + weekFile.songs[i][0];
 		}
 		songsInputText.text = weekString;
-		backgroundInputText.text = weekFile.weekBackground;
-		displayNameInputText.text = weekFile.storyName;
-		weekNameInputText.text = weekFile.weekName;
+		backgroundInputText.text = orEmpty(weekFile.weekBackground);
+		displayNameInputText.text = orEmpty(weekFile.storyName);
+		weekNameInputText.text = orEmpty(weekFile.weekName);
 		weekFileInputText.text = weekFileName;
 
-		opponentInputText.text = weekFile.weekCharacters[0];
-		boyfriendInputText.text = weekFile.weekCharacters[1];
-		girlfriendInputText.text = weekFile.weekCharacters[2];
+		opponentInputText.text = orEmpty(weekFile.weekCharacters[0]);
+		boyfriendInputText.text = orEmpty(weekFile.weekCharacters[1]);
+		girlfriendInputText.text = orEmpty(weekFile.weekCharacters[2]);
 
 		hideCheckbox.checked = weekFile.hideStoryMode;
 
-		weekBeforeInputText.text = weekFile.weekBefore;
-
-		difficultiesInputText.text = '';
-		if(weekFile.difficulties != null) difficultiesInputText.text = weekFile.difficulties;
+		weekBeforeInputText.text = orEmpty(weekFile.weekBefore);
+		difficultiesInputText.text = orEmpty(weekFile.difficulties);
 
 		lockedCheckbox.checked = !weekFile.startUnlocked;
 		lock.visible = lockedCheckbox.checked;
@@ -313,7 +272,7 @@ class WeekEditorState extends MusicBeatState
 		txtTracklist.screenCenter(X);
 		txtTracklist.x -= FlxG.width * 0.35;
 
-		txtWeekTitle.text = weekFile.storyName.toUpperCase();
+		txtWeekTitle.text = orEmpty(weekFile.storyName).toUpperCase();
 		txtWeekTitle.x = FlxG.width - (txtWeekTitle.width + 10);
 	}
 
@@ -362,8 +321,8 @@ class WeekEditorState extends MusicBeatState
 		#end
 	}
 
-	override function getEvent(id:String, sender:Dynamic, data:Dynamic, ?params:Array<Dynamic>) {
-		if(id == FlxUIInputText.CHANGE_EVENT && (sender is FlxUIInputText)) {
+	public function UIEvent(id:String, sender:Dynamic) {
+		if(id == PsychUIInputText.CHANGE_EVENT) {
 			if(sender == weekFileInputText) {
 				weekFileName = weekFileInputText.text.trim();
 				reloadWeekThing();
@@ -420,20 +379,11 @@ class WeekEditorState extends MusicBeatState
 			reloadAllShit();
 		}
 
-		var blockInput:Bool = false;
-		for (inputText in blockPressWhileTypingOn) {
-			if(inputText.hasFocus) {
-				FlxG.sound.muteKeys = [];
-				FlxG.sound.volumeDownKeys = [];
-				FlxG.sound.volumeUpKeys = [];
-				blockInput = true;
-
-				if(FlxG.keys.justPressed.ENTER) inputText.hasFocus = false;
-				break;
-			}
-		}
-
-		if(!blockInput) {
+		if(PsychUIInputText.focusOn != null) {
+			FlxG.sound.muteKeys = [];
+			FlxG.sound.volumeDownKeys = [];
+			FlxG.sound.volumeUpKeys = [];
+		} else {
 			FlxG.sound.muteKeys = TitleState.muteKeys;
 			FlxG.sound.volumeDownKeys = TitleState.volumeDownKeys;
 			FlxG.sound.volumeUpKeys = TitleState.volumeUpKeys;
@@ -506,7 +456,7 @@ class WeekEditorState extends MusicBeatState
 	/**
 		* Called when the save file dialog is cancelled.
 		*/
-		private static function onLoadCancel(_):Void
+	private static function onLoadCancel(_):Void
 	{
 		_file.removeEventListener(Event.SELECT, onLoadComplete);
 		_file.removeEventListener(Event.CANCEL, onLoadCancel);
@@ -551,7 +501,7 @@ class WeekEditorState extends MusicBeatState
 	/**
 		* Called when the save file dialog is cancelled.
 		*/
-		private static function onSaveCancel(_):Void
+	private static function onSaveCancel(_):Void
 	{
 		_file.removeEventListener(Event.COMPLETE, onSaveComplete);
 		_file.removeEventListener(Event.CANCEL, onSaveCancel);
@@ -571,20 +521,20 @@ class WeekEditorState extends MusicBeatState
 		FlxG.log.error("Problem saving file");
 	}
 	override public function onFocusLost():Void
-	    {
-		    if (music != null && music.music != null) music.pauseMusic();
+	{
+		if (music != null && music.music != null) music.pauseMusic();
 
-		    super.onFocusLost();
-	    }
+		super.onFocusLost();
+	}
 	override public function onFocus():Void
-	    {
-		    if (music != null && music.music != null) music.unpauseMusic();
+	{
+		if (music != null && music.music != null) music.unpauseMusic();
 
-		    super.onFocus();
-	    }
+		super.onFocus();
+	}
 }
 
-class WeekEditorFreeplayState extends MusicBeatState
+class WeekEditorFreeplayState extends MusicBeatState implements PsychUIEvent
 {
 	var weekFile:WeekFile = null;
 	public function new(weekFile:WeekFile = null)
@@ -638,41 +588,34 @@ class WeekEditorFreeplayState extends MusicBeatState
 		super.create();
 	}
 
-	var UI_box:FlxUITabMenu;
-	var blockPressWhileTypingOn:Array<FlxUIInputText> = [];
+	var UI_box:PsychUIBox;
 	function addEditorBox() {
-		var tabs = [
-			{name: 'Freeplay', label: 'Freeplay'},
-		];
-		UI_box = new FlxUITabMenu(null, tabs, true);
-		UI_box.resize(250, 200);
-		UI_box.x = FlxG.width - UI_box.width - 100;
-		UI_box.y = FlxG.height - UI_box.height - 60;
+		UI_box = new PsychUIBox(FlxG.width - 350, FlxG.height - 280, 250, 220, ['Freeplay']);
 		UI_box.scrollFactor.set();
 
-		UI_box.selected_tab_id = 'Week';
 		addFreeplayUI();
+		UI_box.selectedName = 'Freeplay';
 		add(UI_box);
 
 		var blackBlack:FlxSprite = new FlxSprite(0, 670).makeGraphic(FlxG.width, 50, FlxColor.BLACK);
 		blackBlack.alpha = 0.6;
 		add(blackBlack);
 
-		var loadWeekButton:FlxButton = new FlxButton(0, 685, "Load Week", function() {
+		var loadWeekButton:PsychUIButton = new PsychUIButton(0, 685, "Load Week", function() {
 			WeekEditorState.loadWeek();
 		});
 		loadWeekButton.screenCenter(X);
 		loadWeekButton.x -= 120;
 		add(loadWeekButton);
 
-		var storyModeButton:FlxButton = new FlxButton(0, 685, "Story Mode", function() {
+		var storyModeButton:PsychUIButton = new PsychUIButton(0, 685, "Story Mode", function() {
 			FlxG.switchState(() -> new WeekEditorState(weekFile));
 			if (music != null && music.music != null) music.destroy();
 		});
 		storyModeButton.screenCenter(X);
 		add(storyModeButton);
 
-		var saveWeekButton:FlxButton = new FlxButton(0, 685, "Save Week", function() {
+		var saveWeekButton:PsychUIButton = new PsychUIButton(0, 685, "Save Week", function() {
 			WeekEditorState.saveWeek(weekFile);
 		});
 		saveWeekButton.screenCenter(X);
@@ -680,33 +623,32 @@ class WeekEditorFreeplayState extends MusicBeatState
 		add(saveWeekButton);
 	}
 
-	override function getEvent(id:String, sender:Dynamic, data:Dynamic, ?params:Array<Dynamic>) {
-		if(id == FlxUIInputText.CHANGE_EVENT && (sender is FlxUIInputText)) {
+	public function UIEvent(id:String, sender:Dynamic) {
+		if(id == PsychUIInputText.CHANGE_EVENT && sender == iconInputText) {
 			weekFile.songs[curSelected][1] = iconInputText.text;
 			iconArray[curSelected].changeIcon(iconInputText.text);
-		} else if(id == FlxUINumericStepper.CHANGE_EVENT && (sender is FlxUINumericStepper)) {
+		} else if(id == PsychUINumericStepper.CHANGE_EVENT) {
 			if(sender == bgColorStepperR || sender == bgColorStepperG || sender == bgColorStepperB) {
 				updateBG();
 			}
 		}
 	}
 
-	var bgColorStepperR:FlxUINumericStepper;
-	var bgColorStepperG:FlxUINumericStepper;
-	var bgColorStepperB:FlxUINumericStepper;
-	var iconInputText:FlxUIInputText;
+	var bgColorStepperR:PsychUINumericStepper;
+	var bgColorStepperG:PsychUINumericStepper;
+	var bgColorStepperB:PsychUINumericStepper;
+	var iconInputText:PsychUIInputText;
 	function addFreeplayUI() {
-		var tab_group = new FlxUI(null, UI_box);
-		tab_group.name = "Freeplay";
+		var tab_group = UI_box.getTab('Freeplay').menu;
 
-		bgColorStepperR = new FlxUINumericStepper(10, 40, 20, 255, 0, 255, 0);
-		bgColorStepperG = new FlxUINumericStepper(80, 40, 20, 255, 0, 255, 0);
-		bgColorStepperB = new FlxUINumericStepper(150, 40, 20, 255, 0, 255, 0);
+		bgColorStepperR = new PsychUINumericStepper(10, 40, 20, 255, 0, 255, 0);
+		bgColorStepperG = new PsychUINumericStepper(80, 40, 20, 255, 0, 255, 0);
+		bgColorStepperB = new PsychUINumericStepper(150, 40, 20, 255, 0, 255, 0);
 
-		var copyColor:FlxButton = new FlxButton(10, bgColorStepperR.y + 25, "Copy Color", function() {
+		var copyColor:PsychUIButton = new PsychUIButton(10, 65, "Copy Color", function() {
 			Clipboard.text = bg.color.red + ',' + bg.color.green + ',' + bg.color.blue;
 		});
-		var pasteColor:FlxButton = new FlxButton(140, copyColor.y, "Paste Color", function() {
+		var pasteColor:PsychUIButton = new PsychUIButton(140, 65, "Paste Color", function() {
 			if(Clipboard.text != null) {
 				var leColor:Array<Int> = [];
 				var splitted:Array<String> = Clipboard.text.trim().split(',');
@@ -728,18 +670,17 @@ class WeekEditorFreeplayState extends MusicBeatState
 			}
 		});
 
-		iconInputText = new FlxUIInputText(10, bgColorStepperR.y + 70, 100, '', 8);
-		iconInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
+		iconInputText = new PsychUIInputText(10, 110, 100, '', 8);
 
-		var hideFreeplayCheckbox:FlxUICheckBox = new FlxUICheckBox(10, iconInputText.y + 30, null, null, "Hide Week from Freeplay?", 100);
+		var hideFreeplayCheckbox:PsychUICheckBox = new PsychUICheckBox(10, 140, "Hide Week from Freeplay?", 180);
 		hideFreeplayCheckbox.checked = weekFile.hideFreeplay;
-		hideFreeplayCheckbox.callback = function()
+		hideFreeplayCheckbox.onClick = function()
 		{
 			weekFile.hideFreeplay = hideFreeplayCheckbox.checked;
 		};
 
-		tab_group.add(new FlxText(10, bgColorStepperR.y - 18, 0, 'Selected background Color R/G/B:'));
-		tab_group.add(new FlxText(10, iconInputText.y - 18, 0, 'Selected icon:'));
+		tab_group.add(new FlxText(10, 22, 0, 'Selected background Color R/G/B:'));
+		tab_group.add(new FlxText(10, 92, 0, 'Selected icon:'));
 		tab_group.add(bgColorStepperR);
 		tab_group.add(bgColorStepperG);
 		tab_group.add(bgColorStepperB);
@@ -747,7 +688,6 @@ class WeekEditorFreeplayState extends MusicBeatState
 		tab_group.add(pasteColor);
 		tab_group.add(iconInputText);
 		tab_group.add(hideFreeplayCheckbox);
-		UI_box.addGroup(tab_group);
 	}
 
 	function updateBG() {
@@ -790,7 +730,7 @@ class WeekEditorFreeplayState extends MusicBeatState
 			}
 		}
 		trace(weekFile.songs[curSelected]);
-		iconInputText.text = weekFile.songs[curSelected][1];
+		iconInputText.text = WeekEditorState.orEmpty(weekFile.songs[curSelected][1]);
 		bgColorStepperR.value = Math.round(weekFile.songs[curSelected][2][0]);
 		bgColorStepperG.value = Math.round(weekFile.songs[curSelected][2][1]);
 		bgColorStepperB.value = Math.round(weekFile.songs[curSelected][2][2]);
@@ -809,13 +749,10 @@ class WeekEditorFreeplayState extends MusicBeatState
 			return;
 		}
 
-		if(iconInputText.hasFocus) {
+		if(PsychUIInputText.focusOn != null) {
 			FlxG.sound.muteKeys = [];
 			FlxG.sound.volumeDownKeys = [];
 			FlxG.sound.volumeUpKeys = [];
-			if(FlxG.keys.justPressed.ENTER) {
-				iconInputText.hasFocus = false;
-			}
 		} else {
 			FlxG.sound.muteKeys = TitleState.muteKeys;
 			FlxG.sound.volumeDownKeys = TitleState.volumeDownKeys;
@@ -832,15 +769,15 @@ class WeekEditorFreeplayState extends MusicBeatState
 		super.update(elapsed);
 	}
 	override public function onFocusLost():Void
-	    {
-		    if (music != null && music.music != null) music.pauseMusic();
+	{
+		if (music != null && music.music != null) music.pauseMusic();
 
-		    super.onFocusLost();
-	    }
+		super.onFocusLost();
+	}
 	override public function onFocus():Void
-	    {
-		    if (music != null && music.music != null) music.unpauseMusic();
+	{
+		if (music != null && music.music != null) music.unpauseMusic();
 
-		    super.onFocus();
-	    }
+		super.onFocus();
+	}
 }

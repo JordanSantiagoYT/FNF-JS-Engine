@@ -98,10 +98,6 @@ class MainMenuState extends MusicBeatState
     camAchievement.bgColor.alpha = 0;
 
     FlxG.cameras.add(camAchievement, false);
-
-    transIn = FlxTransitionableState.defaultTransIn;
-    transOut = FlxTransitionableState.defaultTransOut;
-
     persistentUpdate = persistentDraw = true;
 
     var yScroll:Float = Math.max(0.25 - (0.05 * (optionShit.length - 4)), 0.1);

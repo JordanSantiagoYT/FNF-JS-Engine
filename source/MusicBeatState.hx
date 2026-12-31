@@ -1,10 +1,10 @@
 package;
 
 import backend.PsychCamera;
-import flixel.addons.ui.FlxUIState;
+import flixel.FlxState;
 import lime.app.Application;
 
-class MusicBeatState extends FlxUIState
+class MusicBeatState extends FlxState
 {
 	private var curSection:Int = 0;
 	private var stepsToDo:Int = 0;

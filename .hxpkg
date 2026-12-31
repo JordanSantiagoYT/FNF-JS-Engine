@@ -19,10 +19,6 @@
         "link": "https://github.com/JS-Engine-things/flixel-addons"
       },
       {
-        "name": "flixel-ui",
-        "version": "2.6.0"
-      },
-      {
         "name": "hxp"
       },
       {

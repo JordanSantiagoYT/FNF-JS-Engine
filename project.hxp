@@ -484,8 +484,6 @@ class Project extends HXProject
 		if (HSCRIPT_ALLOWED.isEnabled(this))
 			addHaxelib('hscript'); // Scripting
 
-		addHaxelib('flixel-ui'); // UI framework
-
 		addHaxelib('grig.audio');
 		addHaxelib('funkin.vis');
 		addHaxelib('flixel-animate'); // Texture atlas rendering
