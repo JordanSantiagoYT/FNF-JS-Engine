@@ -2,32 +2,25 @@ package editors;
 
 import Alphabet;
 import DialogueBoxPsych;
-import flixel.addons.ui.FlxInputText;
-import flixel.addons.ui.FlxUI9SliceSprite;
-import flixel.addons.ui.FlxUI;
-import flixel.addons.ui.FlxUICheckBox;
-import flixel.addons.ui.FlxUIInputText;
-import flixel.addons.ui.FlxUINumericStepper;
-import flixel.addons.ui.FlxUITabMenu;
-import flixel.ui.FlxButton;
+import backend.ui.PsychUIEventHandler.PsychUIEvent;
 import lime.system.Clipboard;
 import openfl.events.Event;
 import openfl.events.IOErrorEvent;
 import openfl.net.FileReference;
 
-class DialogueCharacterEditorState extends MusicBeatState
+class DialogueCharacterEditorState extends MusicBeatState implements PsychUIEvent
 {
 	var box:FlxSprite;
 	var daText:TypedAlphabet = null;
 	var music:EditingMusic;
 
-	private static var TIP_TEXT_MAIN:String = 'JKLI - Move camera (Hold Shift to move 4x faster)
+	private static final TIP_TEXT_MAIN:String = 'JKLI - Move camera (Hold Shift to move 4x faster)
 	\nQ/E - Zoom out/in
 	\nR - Reset Camera
 	\nH - Toggle Speech Bubble
 	\nSpace - Reset text';
 
-	private static var TIP_TEXT_OFFSET:String = 'JKLI - Move camera (Hold Shift to move 4x faster)
+	private static final TIP_TEXT_OFFSET:String = 'JKLI - Move camera (Hold Shift to move 4x faster)
 	\nQ/E - Zoom out/in
 	\nR - Reset Camera
 	\nH - Toggle Ghosts
@@ -142,61 +135,63 @@ class DialogueCharacterEditorState extends MusicBeatState
 		super.create();
 	}
 
-	var UI_typebox:FlxUITabMenu;
-	var UI_mainbox:FlxUITabMenu;
+	var UI_typebox:PsychUIBox;
+	var UI_mainbox:PsychUIBox;
 	function addEditorBox() {
-		var tabs = [
-			{name: 'Character Type', label: 'Character Type'},
-		];
-		UI_typebox = new FlxUITabMenu(null, tabs, true);
-		UI_typebox.resize(120, 180);
-		UI_typebox.x = 900;
-		UI_typebox.y = FlxG.height - UI_typebox.height - 50;
+		UI_typebox = new PsychUIBox(900, FlxG.height - 250, 120, 200, ['Character Type']);
+		UI_typebox.canMove = UI_typebox.canMinimize = false;
 		UI_typebox.scrollFactor.set();
 		UI_typebox.cameras = [camHUD];
 		addTypeUI();
 		add(UI_typebox);
 
-		var tabs = [
-			{name: 'Animations', label: 'Animations'},
-			{name: 'Character', label: 'Character'},
-		];
-		UI_mainbox = new FlxUITabMenu(null, tabs, true);
-		UI_mainbox.resize(200, 250);
-		UI_mainbox.x = UI_typebox.x + UI_typebox.width;
-		UI_mainbox.y = FlxG.height - UI_mainbox.height - 50;
+		UI_mainbox = new PsychUIBox(UI_typebox.x + 120, FlxG.height - 320, 200, 270, ['Animations', 'Character']);
+		UI_mainbox.canMove = UI_mainbox.canMinimize = false;
 		UI_mainbox.scrollFactor.set();
 		UI_mainbox.cameras = [camHUD];
 		addAnimationsUI();
 		addCharacterUI();
 		add(UI_mainbox);
-		UI_mainbox.selected_tab_id = 'Character';
-		lastTab = UI_mainbox.selected_tab_id;
+		UI_mainbox.selectedName = 'Character';
+		lastTab = UI_mainbox.selectedName;
+
+		for (uiBox in [UI_typebox, UI_mainbox]) {
+			setHUDCamera(uiBox);
+			for (tab in uiBox.tabs) setHUDCamera(tab.menu);
+		}
 	}
 
-	var leftCheckbox:FlxUICheckBox;
-	var centerCheckbox:FlxUICheckBox;
-	var rightCheckbox:FlxUICheckBox;
-	function addTypeUI() {
-		var tab_group = new FlxUI(null, UI_typebox);
-		tab_group.name = "Character Type";
+	function setHUDCamera(sprite:FlxSprite) {
+		sprite.cameras = [camHUD];
+		if(Std.isOfType(sprite, flixel.group.FlxSpriteGroup.FlxTypedSpriteGroup)) {
+			final group:FlxSpriteGroup = cast sprite;
+			for (member in group.members)
+				if(member != null) setHUDCamera(member);
+		}
+	}
 
-		leftCheckbox = new FlxUICheckBox(10, 20, null, null, "Left", 100);
-		leftCheckbox.callback = function()
+	var leftCheckbox:PsychUICheckBox;
+	var centerCheckbox:PsychUICheckBox;
+	var rightCheckbox:PsychUICheckBox;
+	function addTypeUI() {
+		final tab_group = UI_typebox.getTab('Character Type').menu;
+
+		leftCheckbox = new PsychUICheckBox(10, 20, "Left", 80);
+		leftCheckbox.onClick = function()
 		{
 			character.jsonFile.dialogue_pos = 'left';
 			updateCharTypeBox();
 		};
 
-		centerCheckbox = new FlxUICheckBox(leftCheckbox.x, leftCheckbox.y + 40, null, null, "Center", 100);
-		centerCheckbox.callback = function()
+		centerCheckbox = new PsychUICheckBox(leftCheckbox.x, leftCheckbox.y + 40, "Center", 80);
+		centerCheckbox.onClick = function()
 		{
 			character.jsonFile.dialogue_pos = 'center';
 			updateCharTypeBox();
 		};
 
-		rightCheckbox = new FlxUICheckBox(centerCheckbox.x, centerCheckbox.y + 40, null, null, "Right", 100);
-		rightCheckbox.callback = function()
+		rightCheckbox = new PsychUICheckBox(centerCheckbox.x, centerCheckbox.y + 40, "Right", 80);
+		rightCheckbox.onClick = function()
 		{
 			character.jsonFile.dialogue_pos = 'right';
 			updateCharTypeBox();
@@ -205,31 +200,25 @@ class DialogueCharacterEditorState extends MusicBeatState
 		tab_group.add(leftCheckbox);
 		tab_group.add(centerCheckbox);
 		tab_group.add(rightCheckbox);
-
-		for (i in tab_group.members)
-			i.cameras = [camHUD];
-
-		UI_typebox.addGroup(tab_group);
 	}
 
 	var curSelectedAnim:String;
 	var animationArray:Array<String> = [];
-	var animationDropDown:FlxUIDropDownMenuCustom;
-	var animationInputText:FlxUIInputText;
-	var loopInputText:FlxUIInputText;
-	var idleInputText:FlxUIInputText;
+	var animationDropDown:PsychUIDropDownMenu;
+	var animationInputText:PsychUIInputText;
+	var loopInputText:PsychUIInputText;
+	var idleInputText:PsychUIInputText;
 	function addAnimationsUI() {
-		var tab_group = new FlxUI(null, UI_mainbox);
-		tab_group.name = "Animations";
+		final tab_group = UI_mainbox.getTab('Animations').menu;
 
-		animationDropDown = new FlxUIDropDownMenuCustom(10, 30, FlxUIDropDownMenuCustom.makeStrIdLabelArray([''], true), function(animation:String) {
-			var anim:String = animationArray[Std.parseInt(animation)];
+		animationDropDown = new PsychUIDropDownMenu(10, 30, [''], function(id:Int, animation:String) {
+			final anim:String = animationArray[id];
 			if(character.dialogueAnimations.exists(anim)) {
 				ghostLoop.playAnim(anim);
 				ghostIdle.playAnim(anim, true);
 
 				curSelectedAnim = anim;
-				var animShit:DialogueAnimArray = character.dialogueAnimations.get(curSelectedAnim);
+				final animShit:DialogueAnimArray = character.dialogueAnimations.get(curSelectedAnim);
 				offsetLoopText.text = 'Loop: ' + animShit.loop_offsets;
 				offsetIdleText.text = 'Idle: ' + animShit.idle_offsets;
 
@@ -237,25 +226,18 @@ class DialogueCharacterEditorState extends MusicBeatState
 				loopInputText.text = animShit.loop_name;
 				idleInputText.text = animShit.idle_name;
 			}
-		});
-		animationDropDown.header.cameras = [camHUD]; //haxe is stupid, i have to set the header manually or it renders on camGame
+		}, 120);
 
-		animationInputText = new FlxUIInputText(15, 85, 80, '', 8);
-		blockPressWhileTypingOn.push(animationInputText);
-		animationInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
-		loopInputText = new FlxUIInputText(animationInputText.x, animationInputText.y + 35, 150, '', 8);
-		blockPressWhileTypingOn.push(loopInputText);
-		loopInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
-		idleInputText = new FlxUIInputText(loopInputText.x, loopInputText.y + 40, 150, '', 8);
-		blockPressWhileTypingOn.push(idleInputText);
-		idleInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
+		animationInputText = new PsychUIInputText(15, 85, 80, '', 8);
+		loopInputText = new PsychUIInputText(animationInputText.x, animationInputText.y + 35, 150, '', 8);
+		idleInputText = new PsychUIInputText(loopInputText.x, loopInputText.y + 40, 150, '', 8);
 
-		var addUpdateButton:FlxButton = new FlxButton(10, idleInputText.y + 30, "Add/Update", function() {
-			var theAnim:String = animationInputText.text.trim();
+		final addUpdateButton:PsychUIButton = new PsychUIButton(10, idleInputText.y + 30, "Add/Update", function() {
+			final theAnim:String = animationInputText.text.trim();
 			if(character.dialogueAnimations.exists(theAnim)) //Update
 			{
 				for (i in 0...character.jsonFile.animations.length) {
-					var animArray:DialogueAnimArray = character.jsonFile.animations[i];
+					final animArray:DialogueAnimArray = character.jsonFile.animations[i];
 					if(animArray.anim.trim() == theAnim) {
 						animArray.loop_name = loopInputText.text;
 						animArray.idle_name = idleInputText.text;
@@ -273,7 +255,7 @@ class DialogueCharacterEditorState extends MusicBeatState
 			}
 			else //Add
 			{
-				var newAnim:DialogueAnimArray = {
+				final newAnim:DialogueAnimArray = {
 					anim: theAnim,
 					loop_name: loopInputText.text,
 					loop_offsets: [0, 0],
@@ -282,31 +264,29 @@ class DialogueCharacterEditorState extends MusicBeatState
 				}
 				character.jsonFile.animations.push(newAnim);
 
-				var lastSelected:String = animationDropDown.selectedLabel;
 				character.reloadAnimations();
 				ghostLoop.reloadAnimations();
 				ghostIdle.reloadAnimations();
 				reloadAnimationsDropDown();
-				animationDropDown.selectedLabel = lastSelected;
 			}
 		});
 
-		var removeUpdateButton:FlxButton = new FlxButton(100, addUpdateButton.y, "Remove", function() {
+		final removeUpdateButton:PsychUIButton = new PsychUIButton(100, addUpdateButton.y, "Remove", function() {
 			for (i in 0...character.jsonFile.animations.length) {
-				var animArray:DialogueAnimArray = character.jsonFile.animations[i];
+				final animArray:DialogueAnimArray = character.jsonFile.animations[i];
 				if(animArray != null && animArray.anim.trim() == animationInputText.text.trim()) {
-					var lastSelected:String = animationDropDown.selectedLabel;
+					final lastSelected:String = animationDropDown.selectedLabel;
 					character.jsonFile.animations.remove(animArray);
 					character.reloadAnimations();
 					ghostLoop.reloadAnimations();
 					ghostIdle.reloadAnimations();
 					reloadAnimationsDropDown();
 					if(character.jsonFile.animations.length > 0 && lastSelected == animArray.anim.trim()) {
-						var animToPlay:String = character.jsonFile.animations[0].anim;
+						final animToPlay:String = character.jsonFile.animations[0].anim;
 						ghostLoop.playAnim(animToPlay);
 						ghostIdle.playAnim(animToPlay, true);
 					}
-					animationDropDown.selectedLabel = lastSelected;
+					if(character.jsonFile.animations.length < 1) clearSelectedAnim();
 					animationInputText.text = '';
 					loopInputText.text = '';
 					idleInputText.text = '';
@@ -324,12 +304,7 @@ class DialogueCharacterEditorState extends MusicBeatState
 		tab_group.add(idleInputText);
 		tab_group.add(addUpdateButton);
 		tab_group.add(removeUpdateButton);
-		tab_group.add(animationDropDown);
-		
-		for (i in tab_group.members)
-			i.cameras = [camHUD];
-		
-		UI_mainbox.addGroup(tab_group);
+		tab_group.add(animationDropDown); // added last so its list draws on top
 		reloadAnimationsDropDown();
 	}
 
@@ -340,28 +315,29 @@ class DialogueCharacterEditorState extends MusicBeatState
 		}
 
 		if(animationArray.length < 1) animationArray = [''];
-		animationDropDown.setData(FlxUIDropDownMenuCustom.makeStrIdLabelArray(animationArray, true));
+		animationDropDown.list = animationArray;
+		if(animationDropDown.selectedLabel == null) animationDropDown.selectedIndex = 0;
+		setHUDCamera(animationDropDown); // the list items are new sprites
 	}
 
-	var imageInputText:FlxUIInputText;
-	var scaleStepper:FlxUINumericStepper;
-	var xStepper:FlxUINumericStepper;
-	var yStepper:FlxUINumericStepper;
-	var blockPressWhileTypingOn:Array<FlxUIInputText> = [];
+	var imageInputText:PsychUIInputText;
+	var scaleStepper:PsychUINumericStepper;
+	var xStepper:PsychUINumericStepper;
+	var yStepper:PsychUINumericStepper;
+	var noAntialiasingCheckbox:PsychUICheckBox;
+	
+	final noKeys:Array<flixel.input.keyboard.FlxKey> = [];
 	function addCharacterUI() {
-		var tab_group = new FlxUI(null, UI_mainbox);
-		tab_group.name = "Character";
+		final tab_group = UI_mainbox.getTab('Character').menu;
 
-		imageInputText = new FlxUIInputText(10, 30, 80, character.jsonFile.image, 8);
-		blockPressWhileTypingOn.push(imageInputText);
-		imageInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
-		xStepper = new FlxUINumericStepper(imageInputText.x, imageInputText.y + 50, 10, character.jsonFile.position[0], -2000, 2000, 0);
-		yStepper = new FlxUINumericStepper(imageInputText.x + 80, xStepper.y, 10, character.jsonFile.position[1], -2000, 2000, 0);
-		scaleStepper = new FlxUINumericStepper(imageInputText.x, xStepper.y + 50, 0.05, character.jsonFile.scale, 0.1, 10, 2);
+		imageInputText = new PsychUIInputText(10, 30, 80, character.jsonFile.image, 8);
+		xStepper = new PsychUINumericStepper(imageInputText.x, imageInputText.y + 50, 10, character.jsonFile.position[0], -2000, 2000, 0);
+		yStepper = new PsychUINumericStepper(imageInputText.x + 80, xStepper.y, 10, character.jsonFile.position[1], -2000, 2000, 0);
+		scaleStepper = new PsychUINumericStepper(imageInputText.x, xStepper.y + 50, 0.05, character.jsonFile.scale, 0.1, 10, 2);
 
-		var noAntialiasingCheckbox:FlxUICheckBox = new FlxUICheckBox(scaleStepper.x + 80, scaleStepper.y, null, null, "No Antialiasing", 100);
+		noAntialiasingCheckbox = new PsychUICheckBox(scaleStepper.x + 80, scaleStepper.y, "No Antialiasing", 90);
 		noAntialiasingCheckbox.checked = (character.jsonFile.no_antialiasing == true);
-		noAntialiasingCheckbox.callback = function()
+		noAntialiasingCheckbox.onClick = function()
 		{
 			character.jsonFile.no_antialiasing = noAntialiasingCheckbox.checked;
 			character.antialiasing = !character.jsonFile.no_antialiasing;
@@ -376,24 +352,19 @@ class DialogueCharacterEditorState extends MusicBeatState
 		tab_group.add(scaleStepper);
 		tab_group.add(noAntialiasingCheckbox);
 
-		var reloadImageButton:FlxButton = new FlxButton(10, scaleStepper.y + 60, "Reload Image", function() {
+		final reloadImageButton:PsychUIButton = new PsychUIButton(10, scaleStepper.y + 60, "Reload Image", function() {
 			reloadCharacter();
 		});
 
-		var loadButton:FlxButton = new FlxButton(reloadImageButton.x + 100, reloadImageButton.y, "Load Character", function() {
+		final loadButton:PsychUIButton = new PsychUIButton(reloadImageButton.x + 100, reloadImageButton.y, "Load Character", function() {
 			loadCharacter();
 		});
-		var saveButton:FlxButton = new FlxButton(loadButton.x, reloadImageButton.y - 25, "Save Character", function() {
+		final saveButton:PsychUIButton = new PsychUIButton(loadButton.x, reloadImageButton.y - 25, "Save Character", function() {
 			saveCharacter();
 		});
 		tab_group.add(reloadImageButton);
 		tab_group.add(loadButton);
 		tab_group.add(saveButton);
-
-		for (i in tab_group.members)
-			i.cameras = [camHUD];
-
-		UI_mainbox.addGroup(tab_group);
 	}
 
 	function updateCharTypeBox() {
@@ -413,10 +384,10 @@ class DialogueCharacterEditorState extends MusicBeatState
 		updateTextBox();
 	}
 
-	private static var DEFAULT_TEXT:String = 'Lorem ipsum dolor sit amet';
+	private static final DEFAULT_TEXT:String = 'Lorem ipsum dolor sit amet';
 
 	function reloadCharacter() {
-		var charsArray:Array<DialogueCharacter> = [character, ghostLoop, ghostIdle];
+		final charsArray:Array<DialogueCharacter> = [character, ghostLoop, ghostIdle];
 		for (char in charsArray) {
 			char.frames = Paths.getSparrowAtlas('dialogue/' + character.jsonFile.image);
 			char.jsonFile = character.jsonFile;
@@ -437,23 +408,44 @@ class DialogueCharacterEditorState extends MusicBeatState
 		}
 		character.x += character.jsonFile.position[0] + mainGroup.x;
 		character.y += character.jsonFile.position[1] + mainGroup.y;
-		character.playAnim(character.jsonFile.animations[0].anim);
 		if(character.jsonFile.animations.length > 0) {
 			curSelectedAnim = character.jsonFile.animations[0].anim;
+			character.playAnim(curSelectedAnim);
 			var animShit:DialogueAnimArray = character.dialogueAnimations.get(curSelectedAnim);
 			ghostLoop.playAnim(animShit.anim);
 			ghostIdle.playAnim(animShit.anim, true);
 			offsetLoopText.text = 'Loop: ' + animShit.loop_offsets;
 			offsetIdleText.text = 'Idle: ' + animShit.idle_offsets;
+		} else {
+			clearSelectedAnim();
 		}
 
 		curAnim = 0;
-		animText.text = 'Animation: ' + character.jsonFile.animations[curAnim].anim + ' (' + (curAnim + 1) +' / ' + character.jsonFile.animations.length + ') - Press W or S to scroll';
+		updateAnimText();
 
 		#if DISCORD_ALLOWED
 		// Updating Discord Rich Presence
 		DiscordClient.changePresence("Dialogue Character Editor", "Editting: " + character.jsonFile.image);
 		#end
+	}
+
+	function updateAnimText() {
+		final total:Int = character.jsonFile.animations.length;
+		if(total < 1) {
+			curAnim = 0;
+			animText.text = 'Animation: None';
+			return;
+		}
+
+		if(curAnim < 0) curAnim = total - 1;
+		else if(curAnim >= total) curAnim = 0;
+		animText.text = 'Animation: ' + character.jsonFile.animations[curAnim].anim + ' (' + (curAnim + 1) + ' / ' + total + ') - Press W or S to scroll';
+	}
+
+	function clearSelectedAnim() {
+		curSelectedAnim = null;
+		offsetLoopText.text = '';
+		offsetIdleText.text = '';
 	}
 
 	function updateTextBox() {
@@ -469,10 +461,10 @@ class DialogueCharacterEditorState extends MusicBeatState
 		DialogueBoxPsych.updateBoxOffsets(box);
 	}
 
-	override function getEvent(id:String, sender:Dynamic, data:Dynamic, ?params:Array<Dynamic>) {
-		if(id == FlxUIInputText.CHANGE_EVENT && sender == imageInputText) {
+	public function UIEvent(id:String, sender:Dynamic):Void {
+		if(id == PsychUIInputText.CHANGE_EVENT && sender == imageInputText) {
 			character.jsonFile.image = imageInputText.text;
-		} else if(id == FlxUINumericStepper.CHANGE_EVENT && (sender is FlxUINumericStepper)) {
+		} else if(id == PsychUINumericStepper.CHANGE_EVENT) {
 			if(sender == scaleStepper) {
 				character.jsonFile.scale = scaleStepper.value;
 				reloadCharacter();
@@ -508,25 +500,17 @@ class DialogueCharacterEditorState extends MusicBeatState
 			}
 		}
 
-		var blockInput:Bool = false;
-		for (inputText in blockPressWhileTypingOn) {
-			if(inputText.hasFocus) {
-				FlxG.sound.muteKeys = [];
-				FlxG.sound.volumeDownKeys = [];
-				FlxG.sound.volumeUpKeys = [];
-				blockInput = true;
-
-				if(FlxG.keys.justPressed.ENTER) inputText.hasFocus = false;
-				break;
-			}
+		if(PsychUIInputText.focusOn != null) {
+			FlxG.sound.muteKeys = noKeys;
+			FlxG.sound.volumeDownKeys = noKeys;
+			FlxG.sound.volumeUpKeys = noKeys;
 		}
-
-		if(!blockInput && !animationDropDown.dropPanel.visible) {
+		else {
 			FlxG.sound.muteKeys = TitleState.muteKeys;
 			FlxG.sound.volumeDownKeys = TitleState.volumeDownKeys;
 			FlxG.sound.volumeUpKeys = TitleState.volumeUpKeys;
-			if(FlxG.keys.justPressed.SPACE && UI_mainbox.selected_tab_id == 'Character') {
-				character.playAnim(character.jsonFile.animations[curAnim].anim);
+			if(FlxG.keys.justPressed.SPACE && UI_mainbox.selectedName == 'Character') {
+				if(curAnim < character.jsonFile.animations.length) character.playAnim(character.jsonFile.animations[curAnim].anim);
 				daText.resetDialogue();
 				updateTextBox();
 			}
@@ -551,7 +535,7 @@ class DialogueCharacterEditorState extends MusicBeatState
 				}
 			}
 
-			if (UI_mainbox.selected_tab_id == 'Animations'
+			if (UI_mainbox.selectedName == 'Animations'
 				&& curSelectedAnim != null
 				&& character.dialogueAnimations.exists(curSelectedAnim)) {
 				var moved:Bool = false;
@@ -565,6 +549,24 @@ class DialogueCharacterEditorState extends MusicBeatState
 
 				for (i in 0...controlArrayLoop.length) {
 					if (controlArrayLoop[i]) {
+						if (i % 2 == 1) {
+							animShit.loop_offsets[1] += offsetAdd * negaMult[i];
+						} else {
+							animShit.loop_offsets[0] += offsetAdd * negaMult[i];
+						}
+						moved = true;
+					}
+				}
+
+				var controlArrayIdle:Array<Bool> = [
+					FlxG.keys.justPressed.LEFT,
+					FlxG.keys.justPressed.UP,
+					FlxG.keys.justPressed.RIGHT,
+					FlxG.keys.justPressed.DOWN
+				];
+
+				for (i in 0...controlArrayIdle.length) {
+					if (controlArrayIdle[i]) {
 						if (i % 2 == 1) {
 							animShit.idle_offsets[1] += offsetAdd * negaMult[i];
 						} else {
@@ -591,7 +593,7 @@ class DialogueCharacterEditorState extends MusicBeatState
 				if(camGame.zoom > 1) camGame.zoom = 1;
 			}
 			if(FlxG.keys.justPressed.H) {
-				if(UI_mainbox.selected_tab_id == 'Animations') {
+				if(UI_mainbox.selectedName == 'Animations') {
 					currentGhosts++;
 					if(currentGhosts > 2) currentGhosts = 0;
 
@@ -609,8 +611,8 @@ class DialogueCharacterEditorState extends MusicBeatState
 				hudGroup.visible = true;
 			}
 
-			if(UI_mainbox.selected_tab_id != lastTab) {
-				if(UI_mainbox.selected_tab_id == 'Animations') {
+			if(UI_mainbox.selectedName != lastTab) {
+				if(UI_mainbox.selectedName == 'Animations') {
 					hudGroup.alpha = 0;
 					mainGroup.alpha = 0;
 					ghostLoop.alpha = 0.6;
@@ -632,23 +634,14 @@ class DialogueCharacterEditorState extends MusicBeatState
 					updateTextBox();
 					daText.resetDialogue();
 
-					if(curAnim < 0) curAnim = character.jsonFile.animations.length - 1;
-					else if(curAnim >= character.jsonFile.animations.length) curAnim = 0;
-
-					character.playAnim(character.jsonFile.animations[curAnim].anim);
-					animText.text = 'Animation: '
-						+ character.jsonFile.animations[curAnim].anim
-							+ ' ('
-							+ (curAnim + 1)
-							+ ' / '
-							+ character.jsonFile.animations.length
-							+ ') - Press W or S to scroll';
+					updateAnimText(); // also wraps curAnim if animations were removed
+					if(character.jsonFile.animations.length > 0) character.playAnim(character.jsonFile.animations[curAnim].anim);
 				}
-				lastTab = UI_mainbox.selected_tab_id;
+				lastTab = UI_mainbox.selectedName;
 				currentGhosts = 0;
 			}
 
-			if(UI_mainbox.selected_tab_id == 'Character')
+			if(UI_mainbox.selectedName == 'Character')
 			{
 				var negaMult:Array<Int> = [1, -1];
 				var controlAnim:Array<Bool> = [
@@ -656,13 +649,12 @@ class DialogueCharacterEditorState extends MusicBeatState
 					FlxG.keys.justPressed.S
 				];
 
-				if(controlAnim.contains(true))
+				if(controlAnim.contains(true) && character.jsonFile.animations.length > 0)
 				{
 					for (i in 0...controlAnim.length) {
-						if(controlAnim[i] && character.jsonFile.animations.length > 0) {
+						if(controlAnim[i]) {
 							curAnim -= negaMult[i];
-							if(curAnim < 0) curAnim = character.jsonFile.animations.length - 1;
-							else if(curAnim >= character.jsonFile.animations.length) curAnim = 0;
+							updateAnimText(); // wraps curAnim before it's used
 
 							var animToPlay:String = character.jsonFile.animations[curAnim].anim;
 							if(character.dialogueAnimations.exists(animToPlay)) {
@@ -670,7 +662,6 @@ class DialogueCharacterEditorState extends MusicBeatState
 							}
 						}
 					}
-					animText.text = 'Animation: ' + character.jsonFile.animations[curAnim].anim + ' (' + (curAnim + 1) +' / ' + character.jsonFile.animations.length + ') - Press W or S to scroll';
 				}
 			}
 
@@ -726,6 +717,8 @@ class DialogueCharacterEditorState extends MusicBeatState
 					updateTextBox();
 					daText.resetDialogue();
 					imageInputText.text = character.jsonFile.image;
+					noAntialiasingCheckbox.checked = (character.jsonFile.no_antialiasing == true);
+					character.antialiasing = !noAntialiasingCheckbox.checked && ClientPrefs.globalAntialiasing;
 					scaleStepper.value = character.jsonFile.scale;
 					xStepper.value = character.jsonFile.position[0];
 					yStepper.value = character.jsonFile.position[1];
@@ -821,15 +814,15 @@ class DialogueCharacterEditorState extends MusicBeatState
 		return text;
 	}
 	override public function onFocusLost():Void
-	    {
-		    if (music != null && music.music != null) music.pauseMusic();
+	{
+		if (music != null && music.music != null) music.pauseMusic();
 
-		    super.onFocusLost();
-	    }
+		super.onFocusLost();
+	}
 	override public function onFocus():Void
-	    {
-		    if (music != null && music.music != null) music.unpauseMusic();
+	{
+		if (music != null && music.music != null) music.unpauseMusic();
 
-		    super.onFocus();
-	    }
+		super.onFocus();
+	}
 }

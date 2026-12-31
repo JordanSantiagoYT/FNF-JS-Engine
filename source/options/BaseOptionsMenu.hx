@@ -1,7 +1,6 @@
 package options;
 
 import Controls;
-import flixel.addons.ui.FlxUIInputText; // These are both for the search bars
 import flixel.graphics.FlxGraphic;
 import flixel.input.keyboard.FlxKey;
 import flixel.ui.FlxButton;
@@ -20,8 +19,8 @@ class BaseOptionsMenu extends MusicBeatSubstate
   private var descBox:FlxSprite;
   private var descText:FlxText;
 
-  var optionSearchText:FlxUIInputText;
-  var searchText:FlxText;
+  var wasTyping:Bool = false;
+  var optionSearchText:PsychUIInputText;
 
   public var title:String;
   public var rpcTitle:String;
@@ -107,22 +106,18 @@ class BaseOptionsMenu extends MusicBeatSubstate
 
     originalOptionsArray = optionsArray.copy();
 
-    optionSearchText = new FlxUIInputText(0, 0, 500, '', 16);
+    optionSearchText = new PsychUIInputText(0, 0, 500, '', 16);
     optionSearchText.x = FlxG.width - optionSearchText.width;
     add(optionSearchText);
 
-    final buttonTop:FlxButton = new FlxButton(0, optionSearchText.y + optionSearchText.height + 5, "", function() {
+    final buttonWidth:Int = Std.int(optionSearchText.width);
+    final buttonTop:PsychUIButton = new PsychUIButton(FlxG.width - buttonWidth, optionSearchText.y + optionSearchText.height, "Search", function() {
       optionsSearch(optionSearchText.text);
-    });
-    buttonTop.setGraphicSize(Std.int(optionSearchText.width), 50);
-    buttonTop.updateHitbox();
-    buttonTop.label.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.BLACK, RIGHT);
-    buttonTop.x = FlxG.width - buttonTop.width;
+    }, buttonWidth, 30);
+    buttonTop.text.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.BLACK, CENTER);
+    buttonTop.resize(buttonWidth, 30);
     add(buttonTop);
 
-    searchText = new FlxText(975, buttonTop.y + 20, 100, "Search", 24);
-    searchText.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.BLACK);
-    add(searchText);
     FlxG.mouse.visible = true;
   }
 
@@ -241,7 +236,11 @@ class BaseOptionsMenu extends MusicBeatSubstate
 
   override function update(elapsed:Float)
   {
-    if (!optionSearchText.hasFocus)
+    final typing:Bool = PsychUIInputText.focusOn != null;
+    final blockKeys:Bool = typing || wasTyping;
+    wasTyping = typing;
+
+    if (!blockKeys)
     {
       if (controls.UI_UP_P)
       {

@@ -2,8 +2,6 @@ package;
 
 import WeekData;
 import editors.ChartingState;
-import flixel.addons.ui.FlxUIInputText;
-import flixel.ui.FlxButton; // for formatting the note count
 import music.MusicPlayer;
 
 class FreeplayState extends MusicBeatState
@@ -18,7 +16,6 @@ class FreeplayState extends MusicBeatState
 
   var scoreBG:FlxSprite;
   var scoreText:FlxText;
-  var searchText:FlxText;
   var diffText:FlxText;
   var lerpScore:Float = 0;
   var lerpRating:Float = 0;
@@ -41,8 +38,8 @@ class FreeplayState extends MusicBeatState
   var colorTween:FlxTween;
   var missingTextBG:FlxSprite;
   var missingText:FlxText;
-  var songSearchText:FlxUIInputText;
-  var buttonTop:FlxButton;
+  var songSearchText:PsychUIInputText;
+  var buttonTop:PsychUIButton;
 
   var player:MusicPlayer;
 
@@ -52,6 +49,7 @@ class FreeplayState extends MusicBeatState
   var visibleStart:Int = 0;
   var visibleEnd:Int = 0;
   var layoutDirty:Bool = true;
+  var wasTyping:Bool = false;
 
   override function create()
   {
@@ -174,22 +172,17 @@ class FreeplayState extends MusicBeatState
     bottomText.scrollFactor.set();
     add(bottomText);
 
-    songSearchText = new FlxUIInputText(0, scoreBG.y + scoreBG.height + 5, 500, '', 16);
+    songSearchText = new PsychUIInputText(0, scoreBG.y + scoreBG.height, 500, '', 16);
     songSearchText.x = FlxG.width - songSearchText.width;
     add(songSearchText);
 
-    buttonTop = new FlxButton(0, songSearchText.y + songSearchText.height + 5, "", function() {
+    final buttonWidth:Int = Std.int(songSearchText.width);
+    buttonTop = new PsychUIButton(FlxG.width - buttonWidth, songSearchText.y + songSearchText.height, "Search", function() {
       checkForSongsThatMatch(songSearchText.text);
-    });
-    buttonTop.setGraphicSize(Std.int(songSearchText.width), 50);
-    buttonTop.updateHitbox();
-    buttonTop.label.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.BLACK, RIGHT);
-    buttonTop.x = FlxG.width - buttonTop.width;
+    }, buttonWidth, 30);
+    buttonTop.text.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.BLACK, CENTER);
+    buttonTop.resize(buttonWidth, 30);
     add(buttonTop);
-
-    searchText = new FlxText(975, 110, 100, "Search", 24);
-    searchText.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.BLACK);
-    add(searchText);
 
     player = new MusicPlayer(this);
     add(player);
@@ -406,14 +399,18 @@ class FreeplayState extends MusicBeatState
     var shiftMult:Int = 1;
     if (FlxG.keys.pressed.SHIFT) shiftMult = 3;
 
-    if (songSearchText != null && songSearchText.hasFocus && songSearchText.text != lastQuery)
+    final typing:Bool = PsychUIInputText.focusOn != null;
+    final blockKeys:Bool = typing || wasTyping;
+    wasTyping = typing;
+
+    if (typing && songSearchText.text != lastQuery)
     {
       lastQuery = songSearchText.text;
       checkForSongsThatMatch(lastQuery);
     }
     try
     {
-      if (!songSearchText?.hasFocus)
+      if (!blockKeys)
       {
         if (!player.playingMusic)
         {
