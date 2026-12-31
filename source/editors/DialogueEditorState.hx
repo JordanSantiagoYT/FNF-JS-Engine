@@ -2,20 +2,13 @@ package editors;
 
 import Alphabet;
 import DialogueBoxPsych;
-import flixel.addons.ui.FlxInputText;
-import flixel.addons.ui.FlxUI9SliceSprite;
-import flixel.addons.ui.FlxUI;
-import flixel.addons.ui.FlxUICheckBox;
-import flixel.addons.ui.FlxUIInputText;
-import flixel.addons.ui.FlxUINumericStepper;
-import flixel.addons.ui.FlxUITabMenu;
-import flixel.ui.FlxButton;
+import backend.ui.PsychUIEventHandler.PsychUIEvent;
 import lime.system.Clipboard;
 import openfl.events.Event;
 import openfl.events.IOErrorEvent;
 import openfl.net.FileReference;
 
-class DialogueEditorState extends MusicBeatState
+class DialogueEditorState extends MusicBeatState implements PsychUIEvent
 {
 	var character:DialogueCharacter;
 	var box:FlxSprite;
@@ -69,7 +62,7 @@ class DialogueEditorState extends MusicBeatState
 
 		FlxG.mouse.visible = true;
 
-		var addLineText:FlxText = new FlxText(10, 10, FlxG.width - 20,
+		final addLineText:FlxText = new FlxText(10, 10, FlxG.width - 20,
 			'Press O to remove the current dialogue line, Press P to add another line after the current one.', 8);
 		addLineText.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		addLineText.scrollFactor.set();
@@ -94,55 +87,50 @@ class DialogueEditorState extends MusicBeatState
 		super.create();
 	}
 
-	var UI_box:FlxUITabMenu;
+	var UI_box:PsychUIBox;
 	function addEditorBox() {
-		var tabs = [
-			{name: 'Dialogue Line', label: 'Dialogue Line'},
-		];
-		UI_box = new FlxUITabMenu(null, tabs, true);
-		UI_box.resize(250, 210);
-		UI_box.x = FlxG.width - UI_box.width - 10;
-		UI_box.y = 10;
+		UI_box = new PsychUIBox(FlxG.width - 260, 10, 250, 230, ['Dialogue Line']);
+		UI_box.canMove = UI_box.canMinimize = false;
 		UI_box.scrollFactor.set();
-		UI_box.alpha = 1;
 		addDialogueLineUI();
 		add(UI_box);
 	}
 
-	var characterInputText:FlxUIInputText;
-	var lineInputText:FlxUIInputText;
-	var angryCheckbox:FlxUICheckBox;
-	var speedStepper:FlxUINumericStepper;
-	var soundInputText:FlxUIInputText;
+	var characterInputText:PsychUIInputText;
+	var lineInputText:PsychUIInputText;
+	var angryCheckbox:PsychUICheckBox;
+	var speedStepper:PsychUINumericStepper;
+	var soundInputText:PsychUIInputText;
 	function addDialogueLineUI() {
-		var tab_group = new FlxUI(null, UI_box);
-		tab_group.name = "Dialogue Line";
+		final tab_group = UI_box.getTab('Dialogue Line').menu;
 
-		characterInputText = new FlxUIInputText(10, 20, 80, DialogueCharacter.DEFAULT_CHARACTER, 8);
-		blockPressWhileTypingOn.push(characterInputText);
-		characterInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
+		characterInputText = new PsychUIInputText(10, 20, 80, DialogueCharacter.DEFAULT_CHARACTER, 8);
 
-		speedStepper = new FlxUINumericStepper(10, characterInputText.y + 40, 0.005, 0.05, 0, 0.5, 3);
+		speedStepper = new PsychUINumericStepper(10, characterInputText.y + 40, 0.005, 0.05, 0, 0.5, 3);
 
-		angryCheckbox = new FlxUICheckBox(speedStepper.x + 120, speedStepper.y, null, null, "Angry Textbox", 200);
-		angryCheckbox.callback = function()
+		angryCheckbox = new PsychUICheckBox(speedStepper.x + 120, speedStepper.y, "Angry Textbox", 100);
+		angryCheckbox.onClick = function()
 		{
 			updateTextBox();
 			dialogueFile.dialogue[curSelected].boxState = (angryCheckbox.checked ? 'angry' : 'normal');
 		};
 
-		soundInputText = new FlxUIInputText(10, speedStepper.y + 40, 150, '', 8);
-		blockPressWhileTypingOn.push(soundInputText);
-		soundInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
+		soundInputText = new PsychUIInputText(10, speedStepper.y + 40, 150, '', 8);
 
-		lineInputText = new FlxUIInputText(10, soundInputText.y + 35, 200, DEFAULT_TEXT, 8);
-		blockPressWhileTypingOn.push(lineInputText);
-		lineInputText.focusGained = () -> FlxG.stage.window.textInputEnabled = true;
+		lineInputText = new PsychUIInputText(10, soundInputText.y + 35, 200, DEFAULT_TEXT, 8);
+		lineInputText.onPressEnter = function(e)
+		{
+			// Enter types a literal \n at the caret instead of unfocusing
+			final caret:Int = lineInputText.caretIndex;
+			lineInputText.text = lineInputText.text.substring(0, caret) + '\\n' + lineInputText.text.substring(caret);
+			lineInputText.caretIndex = caret + 2;
+			UIEvent(PsychUIInputText.CHANGE_EVENT, lineInputText); // setting text in code doesn't send this
+		};
 
-		var loadButton:FlxButton = new FlxButton(20, lineInputText.y + 25, "Load Dialogue", function() {
+		final loadButton:PsychUIButton = new PsychUIButton(20, lineInputText.y + 25, "Load Dialogue", function() {
 			loadDialogue();
 		});
-		var saveButton:FlxButton = new FlxButton(loadButton.x + 120, loadButton.y, "Save Dialogue", function() {
+		final saveButton:PsychUIButton = new PsychUIButton(loadButton.x + 120, loadButton.y, "Save Dialogue", function() {
 			saveDialogue();
 		});
 
@@ -157,11 +145,10 @@ class DialogueEditorState extends MusicBeatState
 		tab_group.add(lineInputText);
 		tab_group.add(loadButton);
 		tab_group.add(saveButton);
-		UI_box.addGroup(tab_group);
 	}
 
 	function copyDefaultLine():DialogueLine {
-		var copyLine:DialogueLine = {
+		final copyLine:DialogueLine = {
 			portrait: defaultLine.portrait,
 			expression: defaultLine.expression,
 			text: defaultLine.text,
@@ -213,16 +200,18 @@ class DialogueEditorState extends MusicBeatState
 		character.playAnim(); //Plays random animation
 		characterAnimSpeed();
 
-		if(character.animation.curAnim != null && character.jsonFile.animations != null) {
+		if(character.jsonFile.animations != null && curAnim >= character.jsonFile.animations.length) curAnim = 0;
+
+		if(character.animation.curAnim != null && character.jsonFile.animations != null && character.jsonFile.animations.length > 0) {
 			animText.text = 'Animation: ' + character.jsonFile.animations[curAnim].anim + ' (' + (curAnim + 1) +' / ' + character.jsonFile.animations.length + ') - Press W or S to scroll';
 		} else {
 			animText.text = 'ERROR! NO ANIMATIONS FOUND';
 		}
 	}
 
-	private static var DEFAULT_TEXT:String = "coolswag";
-	private static var DEFAULT_SPEED:Float = 0.05;
-	private static var DEFAULT_BUBBLETYPE:String = "normal";
+	private static final DEFAULT_TEXT:String = "coolswag";
+	private static final DEFAULT_SPEED:Float = 0.05;
+	private static final DEFAULT_BUBBLETYPE:String = "normal";
 	function reloadText(skipDialogue:Bool) {
 		var textToType:String = lineInputText.text;
 		if(textToType == null || textToType.length < 1) textToType = ' ';
@@ -252,8 +241,8 @@ class DialogueEditorState extends MusicBeatState
 		#end
 	}
 
-	override function getEvent(id:String, sender:Dynamic, data:Dynamic, ?params:Array<Dynamic>) {
-		if(id == FlxUIInputText.CHANGE_EVENT && (sender is FlxUIInputText)) {
+	public function UIEvent(id:String, sender:Dynamic):Void {
+		if(id == PsychUIInputText.CHANGE_EVENT) {
 			if (sender == characterInputText)
 			{
 				character.reloadCharacterJson(characterInputText.text);
@@ -287,7 +276,7 @@ class DialogueEditorState extends MusicBeatState
 				daText.sound = soundInputText.text;
 				if(daText.sound == null) daText.sound = '';
 			}
-		} else if(id == FlxUINumericStepper.CHANGE_EVENT && (sender == speedStepper)) {
+		} else if(id == PsychUINumericStepper.CHANGE_EVENT && (sender == speedStepper)) {
 			dialogueFile.dialogue[curSelected].speed = speedStepper.value;
 			if(Math.isNaN(dialogueFile.dialogue[curSelected].speed) || dialogueFile.dialogue[curSelected].speed == null || dialogueFile.dialogue[curSelected].speed < 0.001) {
 				dialogueFile.dialogue[curSelected].speed = 0.0;
@@ -299,8 +288,9 @@ class DialogueEditorState extends MusicBeatState
 
 	var curSelected:Int = 0;
 	var curAnim:Int = 0;
-	var blockPressWhileTypingOn:Array<FlxUIInputText> = [];
 	var transitioning:Bool = false;
+	
+	final noKeys:Array<flixel.input.keyboard.FlxKey> = [];
 	override function update(elapsed:Float) {
 		if(transitioning) {
 			super.update(elapsed);
@@ -318,27 +308,12 @@ class DialogueEditorState extends MusicBeatState
 			}
 		}
 
-		var blockInput:Bool = false;
-		for (inputText in blockPressWhileTypingOn) {
-			if(inputText.hasFocus) {
-				FlxG.sound.muteKeys = [];
-				FlxG.sound.volumeDownKeys = [];
-				FlxG.sound.volumeUpKeys = [];
-				blockInput = true;
-
-				if(FlxG.keys.justPressed.ENTER) {
-					if(inputText == lineInputText) {
-						inputText.text += '\\n';
-						inputText.caretIndex += 2;
-					} else {
-						inputText.hasFocus = false;
-					}
-				}
-				break;
-			}
+		if(PsychUIInputText.focusOn != null) {
+			FlxG.sound.muteKeys = noKeys;
+			FlxG.sound.volumeDownKeys = noKeys;
+			FlxG.sound.volumeUpKeys = noKeys;
 		}
-
-		if(!blockInput) {
+		else {
 			FlxG.sound.muteKeys = TitleState.muteKeys;
 			FlxG.sound.volumeDownKeys = TitleState.volumeDownKeys;
 			FlxG.sound.volumeUpKeys = TitleState.volumeUpKeys;
@@ -416,7 +391,7 @@ class DialogueEditorState extends MusicBeatState
 		reloadText(false);
 		updateTextBox();
 
-		var leLength:Int = character.jsonFile.animations.length;
+		final leLength:Int = character.jsonFile.animations.length;
 		if(leLength > 0) {
 			for (i in 0...leLength) {
 				var leAnim:DialogueAnimArray = character.jsonFile.animations[i];
@@ -437,7 +412,7 @@ class DialogueEditorState extends MusicBeatState
 
 	function characterAnimSpeed() {
 		if(character.animation.curAnim != null) {
-			var speed:Float = speedStepper.value;
+			final speed:Float = speedStepper.value;
 			var rate:Float = 24 - (((speed - 0.05) / 5) * 480);
 			if(rate < 12) rate = 12;
 			else if(rate > 48) rate = 48;
@@ -447,7 +422,7 @@ class DialogueEditorState extends MusicBeatState
 
 	var _file:FileReference = null;
 	function loadDialogue() {
-		var jsonFilter:FileFilter = new FileFilter('JSON', 'json');
+		final jsonFilter:FileFilter = new FileFilter('JSON', 'json');
 		_file = new FileReference();
 		_file.addEventListener(Event.SELECT, onLoadComplete);
 		_file.addEventListener(Event.CANCEL, onLoadCancel);
@@ -555,15 +530,15 @@ class DialogueEditorState extends MusicBeatState
 		FlxG.log.error("Problem saving file");
 	}
 	override public function onFocusLost():Void
-	    {
-		    if (music != null && music.music != null) music.pauseMusic();
+	{
+		if (music != null && music.music != null) music.pauseMusic();
 
-		    super.onFocusLost();
-	    }
+		super.onFocusLost();
+	}
 	override public function onFocus():Void
-	    {
-		    if (music != null && music.music != null) music.unpauseMusic();
+	{
+		if (music != null && music.music != null) music.unpauseMusic();
 
-		    super.onFocus();
-	    }
+		super.onFocus();
+	}
 }
