@@ -2756,10 +2756,10 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
   var colorSine:Float = 0;
 
   var playedSound:Array<Bool> = [false, false, false, false];
-  var vortexKeys:Array<FlxKey> = [
+  final vortexKeys:Array<FlxKey> = [
     ONE, TWO, THREE, FOUR, FIVE, SIX, SEVEN, EIGHT
   ];
-  var noKeys:Array<flixel.input.keyboard.FlxKey> = [];
+  final noKeys:Array<flixel.input.keyboard.FlxKey> = [];
   var forceDataUpdate:Bool = true;
 
   override function update(elapsed:Float)
