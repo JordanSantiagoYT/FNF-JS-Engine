@@ -571,7 +571,6 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
       var sec:Int = getSectionAtTime(t);
       if (sec != curSec) changeSection(sec, false); // false = don't re-seek to the section start
-      updateCurStep();
     },
       FlxG.sound.music != null ? FlxG.sound.music.time : 0, 0, FlxG.sound.music != null ? FlxG.sound.music.length : 0, 250);
 
@@ -1079,7 +1078,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     tab_group_song.add(player1DropDown);
     tab_group_song.add(stageDropDown);
 
-    initPsychCamera().follow(camPos, null, 999);
+    initPsychCamera();
   }
 
   function songJsonPopup() // you tried reloading the json, but it doesn't exist
@@ -2720,7 +2719,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         event[0] = retime(event[0]);
 
       if (!FlxG.sound.music.playing)
-        FlxG.sound.music.time = Math.min(retime(FlxG.sound.music.time), FlxG.sound.music.length);
+        Conductor.songPosition = FlxG.sound.music.time = Math.min(retime(FlxG.sound.music.time), FlxG.sound.music.length);
 
       unsavedChanges = forceDataUpdate = true;
     }
@@ -3117,6 +3116,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
           }
           if (idleMusic != null && idleMusic.music != null && idleMusicAllow) idleMusic.pauseMusic();
           resetBuddies();
+          lastConductorPos = FlxG.sound.music.time - 1;
         }
       }
 
@@ -3163,6 +3163,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         if (!mouseQuant)
         {
           FlxG.sound.music.time -= (FlxG.mouse.wheel * Conductor.stepCrochet * 0.8);
+          Conductor.songPosition = FlxG.sound.music.time;
           pauseAndSetVocalsTime();
         }
         else
@@ -3183,6 +3184,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         if (FlxG.keys.pressed.W) daTime *= -1;
 
         FlxG.sound.music.time += daTime;
+        Conductor.songPosition = FlxG.sound.music.time;
         pauseAndSetVocalsTime();
       }
 
@@ -3254,6 +3256,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
     Conductor.songPosition = FlxG.sound.music.time;
     strumLineUpdateY();
     camPos.y = strumLine.y;
+    FlxG.camera.scroll.set(camPos.x - FlxG.camera.width * 0.5, camPos.y - FlxG.camera.height * 0.5);
     for (i in 0...8)
     {
       strumLineNotes.members[i].y = strumLine.y;
@@ -3290,6 +3293,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
     if (Conductor.songPosition != lastConductorPos || forceDataUpdate)
     {
+      updateCurStep(); //resync the step to the current conductor position
+
       if (bpmTxt != null)
       {
         var str = CoolUtil.formatTime(Conductor.songPosition, 2)
@@ -3324,7 +3329,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
         if (note.strumTime <= Conductor.songPosition)
         {
-          if (note.strumTime >= lastConductorPos && FlxG.sound.music.playing && note.noteData > -1)
+          if (note.strumTime > lastConductorPos && FlxG.sound.music.playing && note.noteData > -1)
           {
             var data:Int = note.noteData % 4;
             var noteDataToCheck:Int = note.noteData;
@@ -3360,11 +3365,13 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
         }
       });
 
-      if (metronome.checked && Math.floor(Conductor.getBeat(lastConductorPos + metronomeOffsetStepper.value)) != Math.floor(Conductor.getBeat(Conductor.songPosition + metronomeOffsetStepper.value)))
+      var tickPos:Float = FlxG.sound.music.playing ? Math.max(Conductor.songPosition, lastConductorPos) : Conductor.songPosition;
+      if (metronome.checked && Math.floor(Conductor.getBeat(lastConductorPos + metronomeOffsetStepper.value)) != Math.floor(Conductor.getBeat(tickPos + metronomeOffsetStepper.value)))
           FlxG.sound.play(Paths.sound('Metronome_Tick'));
     }
 
-    lastConductorPos = Conductor.songPosition;
+    if (!FlxG.sound.music.playing || Conductor.songPosition > lastConductorPos || Conductor.songPosition < lastConductorPos - 100)
+      lastConductorPos = Conductor.songPosition;
     if (songSlider != null && !songSlider.movingHandle && FlxG.sound.music != null) songSlider.value = FlxG.sound.music.time;
     refreshPresence();
     super.update(elapsed);
@@ -3524,7 +3531,10 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
     var targetBeat:Float = (up ? Math.ceil : Math.floor)(beat * snap + (up ? -1 : 1) * leniency) / snap;
     var time = Conductor.beatToSeconds(targetBeat);
-    if (!tween) FlxG.sound.music.time = time;
+    if (!tween) {
+      FlxG.sound.music.time = time;
+      Conductor.songPosition = time;
+    }
     else
     {
       FlxTween.cancelTweensOf(FlxG.sound.music, ['time']);
@@ -3722,7 +3732,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
   function strumLineUpdateY()
   {
-    strumLine.y = getYfromStrum((Conductor.songPosition - sectionStartTime()) / zoomList[curZoom] % (Conductor.stepCrochet * 16)) / (getSectionBeats() / 4);
+    strumLine.y = getYfromStrumNotes(Conductor.songPosition - sectionStartTime(), getSectionBeats());
   }
 
   var waveformPrinted:Bool = true;
@@ -3986,8 +3996,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
     if (songBeginning) updateGrid();
 
+    Conductor.songPosition = FlxG.sound.music.time;
     pauseAndSetVocalsTime();
-    updateCurStep();
     updateSectionUI();
     updateWaveform();
   }
@@ -4003,9 +4013,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
       {
         FlxG.sound.music.pause();
 
-        FlxG.sound.music.time = sectionStartTime();
+        Conductor.songPosition = FlxG.sound.music.time = sectionStartTime();
         pauseAndSetVocalsTime();
-        updateCurStep();
       }
 
       var blah1:Float = getSectionBeats();
